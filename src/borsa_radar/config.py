@@ -16,15 +16,31 @@ HERMES_ENV = Path.home() / ".hermes" / ".env"
 HERMES_BIN = os.environ.get("HERMES_BIN", str(Path.home() / ".local" / "bin" / "hermes"))
 
 
+def _env_value(raw: str) -> str:
+    """Value part of a KEY=value line: quotes keep everything inside them, otherwise ` # comment` is dropped."""
+    v = raw.strip()
+    if v[:1] in ('"', "'"):
+        end = v.find(v[0], 1)
+        if end != -1:
+            return v[1:end]
+    if v.startswith("#"):
+        return ""
+    for sep in (" #", "\t#"):
+        i = v.find(sep)
+        if i != -1:
+            v = v[:i]
+    return v.strip().strip('"').strip("'")
+
+
 def _read_env_file(path: Path) -> dict[str, str]:
     out: dict[str, str] = {}
     try:
-        for line in path.read_text().splitlines():
+        for line in path.read_text(encoding="utf-8").splitlines():
             line = line.strip()
             if not line or line.startswith("#") or "=" not in line:
                 continue
             k, v = line.split("=", 1)
-            out[k.strip()] = v.strip().strip('"').strip("'")
+            out[k.strip()] = _env_value(v)
     except OSError:
         pass
     return out
