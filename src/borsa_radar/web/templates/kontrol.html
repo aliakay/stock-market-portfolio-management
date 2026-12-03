@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block title %}İşlem öncesi kontrol · Borsa Radar{% endblock %}
-{% macro simple(text) %}<details class="explain"><summary>Daha basit anlat</summary><p>{{ text }}</p></details>{% endmacro %}
+{% block title %}{{ _('İşlem öncesi kontrol · Borsa Radar') }}{% endblock %}
+{% macro simple(text) %}<details class="explain"><summary>{{ _('Daha basit anlat') }}</summary><p>{{ text }}</p></details>{% endmacro %}
 {% block content %}
 <style>
 .pc-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
@@ -41,26 +41,26 @@
 
 <div class="pf-head">
   <div>
-    <h1>İşlem öncesi kontrol</h1>
-    <p class="lede">Alım ya da satıştan önce boyut, ağırlık, yoğunlaşma, rejim, devre kesici, plan ve bilanço kontrolü. Öneri ve kayıt aracıdır; emir vermez, işlemi engellemez.</p>
+    <h1>{{ _('İşlem öncesi kontrol') }}</h1>
+    <p class="lede">{{ _('Alım ya da satıştan önce boyut, ağırlık, yoğunlaşma, rejim, devre kesici, plan ve bilanço kontrolü. Öneri ve kayıt aracıdır; emir vermez, işlemi engellemez.') }}</p>
   </div>
-  {% if r %}<div class="stamp">portföy <b>{{ r.portfolio.day|trdate or '—' }}</b> kapanışı · kontrol {{ r.today|trdate }}
+  {% if r %}<div class="stamp">{{ _('portföy') }} <b>{{ r.portfolio.day|trdate or '—' }}</b> {{ _('kapanışı · kontrol {0}', r.today|trdate) }}
     {% for s in r.sources %}<span class="src">{{ s }}</span>{% endfor %}</div>{% endif %}
 </div>
 
 <section class="panel">
   <form method="get" action="/portfolio/kontrol" class="pc-form">
-    <div class="pc-side" role="radiogroup" aria-label="Yön">
-      <label><input type="radio" name="side" value="buy" {{ 'checked' if form.side == 'buy' }}><span>Al</span></label>
-      <label><input type="radio" name="side" value="sell" {{ 'checked' if form.side == 'sell' }}><span>Sat</span></label>
+    <div class="pc-side" role="radiogroup" aria-label="{{ _('Yön') }}">
+      <label><input type="radio" name="side" value="buy" {{ 'checked' if form.side == 'buy' }}><span>{{ _('Al') }}</span></label>
+      <label><input type="radio" name="side" value="sell" {{ 'checked' if form.side == 'sell' }}><span>{{ _('Sat') }}</span></label>
     </div>
-    <label>Sembol<input name="symbol" value="{{ form.symbol }}" list="pc-syms" placeholder="NVDA" required autocomplete="off"></label>
-    <datalist id="pc-syms">{% for s in held %}<option value="{{ s }}">elde</option>{% endfor %}{% for t in nav_tickers if t.symbol not in held %}<option value="{{ t.symbol }}">{% endfor %}</datalist>
-    <label>Adet<input name="qty" value="{{ form.qty }}" inputmode="decimal" placeholder="boş: öneri"></label>
-    <label>ya da tutar ($)<input name="amount" value="{{ form.amount }}" inputmode="decimal" placeholder="2000"></label>
-    <label>Fiyat ($)<input name="price" value="{{ form.price }}" inputmode="decimal" placeholder="son kapanış"></label>
-    <label>Stop ($)<input name="stop" value="{{ form.stop }}" inputmode="decimal" placeholder="setup / 2×ATR"></label>
-    <button>Kontrol et</button>
+    <label>{{ _('Sembol') }}<input name="symbol" value="{{ form.symbol }}" list="pc-syms" placeholder="{{ _('NVDA') }}" required autocomplete="off"></label>
+    <datalist id="pc-syms">{% for s in held %}<option value="{{ s }}">{{ _('elde') }}</option>{% endfor %}{% for t in nav_tickers if t.symbol not in held %}<option value="{{ t.symbol }}">{% endfor %}</datalist>
+    <label>{{ _('Adet') }}<input name="qty" value="{{ form.qty }}" inputmode="decimal" placeholder="{{ _('boş: öneri') }}"></label>
+    <label>{{ _('ya da tutar ($)') }}<input name="amount" value="{{ form.amount }}" inputmode="decimal" placeholder="2000"></label>
+    <label>{{ _('Fiyat ($)') }}<input name="price" value="{{ form.price }}" inputmode="decimal" placeholder="{{ _('son kapanış') }}"></label>
+    <label>{{ _('Stop ($)') }}<input name="stop" value="{{ form.stop }}" inputmode="decimal" placeholder="{{ _('setup / 2×ATR') }}"></label>
+    <button>{{ _('Kontrol et') }}</button>
   </form>
 </section>
 {% if err %}<div class="flash err" style="margin-top:12px">{{ err }}</div>{% endif %}
@@ -72,60 +72,60 @@
 </div>
 
 <div class="tiles">
-  <div class="tile"><div class="lbl">Fiyat</div><div class="val">{{ tn(r.price) }}$</div>
+  <div class="tile"><div class="lbl">{{ _('Fiyat') }}</div><div class="val">{{ tn(r.price) }}$</div>
     <div class="sub muted">{{ r.price_src }}</div></div>
-  <div class="tile"><div class="lbl">Plan</div><div class="val">{{ tn(r.qty, 2)|replace(',00', '') }} adet</div>
+  <div class="tile"><div class="lbl">{{ _('Plan') }}</div><div class="val">{{ _('{0} adet', tn(r.qty, 2)|replace(',00', '')) }}</div>
     <div class="sub muted">≈ {{ tn(r.amount, 0) }}$ · {{ r.qty_src or '—' }}</div></div>
   {% if r.side == 'buy' %}
-  <div class="tile"><div class="lbl">Önerilen en fazla</div><div class="val {{ 'neg' if r.qty and r.suggested_qty is not none and r.qty > r.suggested_qty + 1e-6 }}">{% if r.suggested_qty is not none %}{{ tn(r.suggested_qty, 2)|replace(',00', '') }} adet{% else %}<span class="muted">doğrulanamadı</span>{% endif %}</div>
-    <div class="sub muted">{% if r.suggested_risk is not none %}stopa kadar risk {{ tn(r.suggested_risk, 0) }}${% else %}risk ve %{{ tn(r.settings.max_position_pct, 0) }} ağırlık sınırı{% endif %}</div></div>
-  <div class="tile"><div class="lbl">Risk bütçesi</div><div class="val">{{ tn(r.budget, 0) }}$</div>
-    <div class="sub muted">portföy {{ tn(r.portfolio.value, 0) }}$ × %{{ tn(r.settings.risk_per_trade_pct, 1) }}{% if r.planned_risk is not none %} · plan {{ tn(r.planned_risk, 0) }}${% endif %}</div></div>
-  <div class="tile"><div class="lbl">Stop</div><div class="val">{{ tn(r.stop) }}{% if r.stop %}${% endif %}</div>
-    <div class="sub muted">{% if r.per_share_risk %}hisse başı {{ tn(r.per_share_risk) }}$ · {% endif %}{{ r.stop_src }}</div></div>
+  <div class="tile"><div class="lbl">{{ _('Önerilen en fazla') }}</div><div class="val {{ 'neg' if r.qty and r.suggested_qty is not none and r.qty > r.suggested_qty + 1e-6 }}">{% if r.suggested_qty is not none %}{{ _('{0} adet', tn(r.suggested_qty, 2)|replace(',00', '')) }}{% else %}<span class="muted">{{ _('doğrulanamadı') }}</span>{% endif %}</div>
+    <div class="sub muted">{% if r.suggested_risk is not none %}{{ _('stopa kadar risk {0}$', tn(r.suggested_risk, 0)) }}{% else %}{{ _('risk ve {0} ağırlık sınırı', pc(r.settings.max_position_pct, 0)) }}{% endif %}</div></div>
+  <div class="tile"><div class="lbl">{{ _('Risk bütçesi') }}</div><div class="val">{{ tn(r.budget, 0) }}$</div>
+    <div class="sub muted">{{ _('portföy {0}$ × {1}', tn(r.portfolio.value, 0), pc(r.settings.risk_per_trade_pct, 1)) }}{% if r.planned_risk is not none %} {{ _('· plan {0}$', tn(r.planned_risk, 0)) }}{% endif %}</div></div>
+  <div class="tile"><div class="lbl">{{ _('Stop') }}</div><div class="val">{{ tn(r.stop) }}{% if r.stop %}${% endif %}</div>
+    <div class="sub muted">{% if r.per_share_risk %}{{ _('hisse başı {0}$ ·', tn(r.per_share_risk)) }} {% endif %}{{ r.stop_src }}</div></div>
   {% else %}
-  <div class="tile"><div class="lbl">Tahmini gerçekleşen</div><div class="val {{ r.est_realized|sgn }}">{% if r.est_realized is not none %}{{ r.est_realized|susd }}{% else %}<span class="muted">—</span>{% endif %}</div>
-    <div class="sub muted">{{ tp(r.est_pct) }} · komisyon hariç</div></div>
-  <div class="tile"><div class="lbl">Elde</div><div class="val">{% if r.holding %}{{ tn(r.holding.qty, 2)|replace(',00', '') }}{% else %}<span class="muted">yok</span>{% endif %}</div>
-    <div class="sub muted">{% if r.holding %}ort. maliyet {{ tn(r.holding.avg) }}$ · ilk alım {{ r.holding.first_day|trdate }}{% endif %}</div></div>
+  <div class="tile"><div class="lbl">{{ _('Tahmini gerçekleşen') }}</div><div class="val {{ r.est_realized|sgn }}">{% if r.est_realized is not none %}{{ r.est_realized|susd }}{% else %}<span class="muted">—</span>{% endif %}</div>
+    <div class="sub muted">{{ _('{0} · komisyon hariç', tp(r.est_pct)) }}</div></div>
+  <div class="tile"><div class="lbl">{{ _('Elde') }}</div><div class="val">{% if r.holding %}{{ tn(r.holding.qty, 2)|replace(',00', '') }}{% else %}<span class="muted">{{ _('yok') }}</span>{% endif %}</div>
+    <div class="sub muted">{% if r.holding %}{{ _('ort. maliyet {0}$ · ilk alım {1}', tn(r.holding.avg), r.holding.first_day|trdate) }}{% endif %}</div></div>
   {% endif %}
 </div>
 
 <section class="panel hsec">
-  <div class="sec-head"><h2>Kontroller</h2><span class="stamp">{{ r.checks|length }} kontrol · {{ r.n_stop }} dur · {{ r.n_warn }} dikkat{% if r.n_na %} · {{ r.n_na }} doğrulanamadı{% endif %}</span></div>
+  <div class="sec-head"><h2>{{ _('Kontroller') }}</h2><span class="stamp">{{ _('{0} kontrol · {1} dur · {2} dikkat', r.checks|length, r.n_stop, r.n_warn) }}{% if r.n_na %} {{ _('· {0} doğrulanamadı', r.n_na) }}{% endif %}</span></div>
   <div class="pc-checks">
   {% for c in r.checks %}{% set cls = {'ok': 'pos', 'warn': 'warn', 'stop': 'neg', 'na': 'na'}[c.status] %}
     <div class="pc-check">
       <div class="ttl">{{ c.title }} <span class="band {{ {'ok': 'pos', 'warn': 'warn', 'stop': 'neg', 'na': ''}[c.status] }}">{{ c.status_tr }}</span></div>
-      <div class="result {{ cls }}">{{ c.reason }}{% if c.link %} <a class="small" href="{{ c.link }}">Tez defteri →</a>{% endif %}
-        {% if c.source %}<span class="pc-src xs muted">kaynak: {{ c.source }}</span>{% endif %}</div>
+      <div class="result {{ cls }}">{{ c.reason }}{% if c.link %} <a class="small" href="{{ c.link }}">{{ _('Tez defteri →') }}</a>{% endif %}
+        {% if c.source %}<span class="pc-src xs muted">{{ _('kaynak: {0}', c.source) }}</span>{% endif %}</div>
     </div>
   {% endfor %}
   </div>
   {% if r.notes %}<ul class="pc-notes small">{% for n in r.notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
   {% if r.side == 'buy' %}
-  {{ simple("Boyut: her işlemde stopa kadar en fazla portföyün %" ~ tn(r.settings.risk_per_trade_pct, 1) ~ "'i kadar kaybetmeyi kabul edersin. Stop ne kadar uzaksa o kadar az hisse alınır. Stop girmezsen açık setup'ın stopu, o da yoksa fiyatın 2 günlük-ortalama-oynaklık (2×ATR) altı kullanılır. Ağırlık: tek hisse portföyün %" ~ tn(r.settings.max_position_pct, 0) ~ "'sini geçmesin. Yoğunlaşma: aynı sektörde ya da son 6 ayda birlikte hareket eden hisselerde toplam %40'ı geçmek, farklı isimlere rağmen tek büyük bahis demektir. Rejim tavanı: piyasa rejimine göre kuralın önerdiği en yüksek hisse oranı. Devre kesici: art arda iki zararlı kapanış ya da haftalık %5 / aylık %8 gerçekleşen zarar varsa önce durup gözden geçir. İntikam riski: zarardan hemen sonra yeni işleme atlamak. Plan: girmeden önce neden aldığını ve hangi durumda çıkacağını yaz. Bilanço: açıklama gecesi fiyat stopun altına boşluklu açılabilir.") }}
+  {{ simple(_("Boyut: her işlemde stopa kadar en fazla portföyün %") ~ tn(r.settings.risk_per_trade_pct, 1) ~ _("'i kadar kaybetmeyi kabul edersin. Stop ne kadar uzaksa o kadar az hisse alınır. Stop girmezsen açık setup'ın stopu, o da yoksa fiyatın 2 günlük-ortalama-oynaklık (2×ATR) altı kullanılır. Ağırlık: tek hisse portföyün %") ~ tn(r.settings.max_position_pct, 0) ~ _("'sini geçmesin. Yoğunlaşma: aynı sektörde ya da son 6 ayda birlikte hareket eden hisselerde toplam %40'ı geçmek, farklı isimlere rağmen tek büyük bahis demektir. Rejim tavanı: piyasa rejimine göre kuralın önerdiği en yüksek hisse oranı. Devre kesici: art arda iki zararlı kapanış ya da haftalık %5 / aylık %8 gerçekleşen zarar varsa önce durup gözden geçir. İntikam riski: zarardan hemen sonra yeni işleme atlamak. Plan: girmeden önce neden aldığını ve hangi durumda çıkacağını yaz. Bilanço: açıklama gecesi fiyat stopun altına boşluklu açılabilir.")) }}
   {% else %}
-  {{ simple("Satışta engelleyen kural yok; amaç kararın plandan mı yoksa anlık duygudan mı geldiğini görmek. Kazananı çok kısa sürede satmak ve kaybedeni hiçbir kural tetiklenmeden tutmak, bireysel yatırımcının en sık iki hatası. Tahmini K/Z ortalama maliyetten hesaplanır; komisyon ve kur farkı hariçtir.") }}
+  {{ simple(_("Satışta engelleyen kural yok; amaç kararın plandan mı yoksa anlık duygudan mı geldiğini görmek. Kazananı çok kısa sürede satmak ve kaybedeni hiçbir kural tetiklenmeden tutmak, bireysel yatırımcının en sık iki hatası. Tahmini K/Z ortalama maliyetten hesaplanır; komisyon ve kur farkı hariçtir.")) }}
   {% endif %}
 </section>
 
 <div class="grid" style="margin-top:14px">
 <div>
   {% if r.side == 'buy' and r.correlations %}<section class="panel">
-    <div class="sec-head"><h2>Portföyle korelasyon</h2><span class="stamp">son {{ r.corr_days }} ortak işlem günü · günlük getiriler</span></div>
+    <div class="sec-head"><h2>{{ _('Portföyle korelasyon') }}</h2><span class="stamp">{{ _('son {0} ortak işlem günü · günlük getiriler', r.corr_days) }}</span></div>
     <div class="table-scroll"><table class="compact">
-      <tr><th>Pozisyon</th><th class="num">Korelasyon</th><th>Küme</th></tr>
+      <tr><th>{{ _('Pozisyon') }}</th><th class="num">{{ _('Korelasyon') }}</th><th>{{ _('Küme') }}</th></tr>
       {% for x in r.correlations[:10] %}<tr><td><a href="/h/{{ x.symbol }}">{{ x.symbol }}</a></td>
         <td class="num {{ 'neg' if x.corr >= 0.55 }}">{{ tn(x.corr) }}</td>
-        <td class="small">{% if r.cluster and x.symbol in r.cluster.symbols %}aynı küme{% endif %}</td></tr>{% endfor %}
+        <td class="small">{% if r.cluster and x.symbol in r.cluster.symbols %}{{ _('aynı küme') }}{% endif %}</td></tr>{% endfor %}
     </table></div>
-    {{ simple("1'e yakın: iki hisse neredeyse hep aynı gün aynı yöne gider. 0,55 ve üstü aynı kümeye sayılır; küme ağırlığı %40'ı geçerse çeşitlendirme sanıldığından azdır.") }}
+    {{ simple(_("1'e yakın: iki hisse neredeyse hep aynı gün aynı yöne gider. 0,55 ve üstü aynı kümeye sayılır; küme ağırlığı %40'ı geçerse çeşitlendirme sanıldığından azdır.")) }}
   </section>{% endif %}
   {% if r.recent_trips %}<section class="panel hsec">
-    <div class="sec-head"><h2>Son kapanan pozisyonlar</h2><span class="stamp"><a href="/portfolio/closed">tümü →</a></span></div>
+    <div class="sec-head"><h2>{{ _('Son kapanan pozisyonlar') }}</h2><span class="stamp"><a href="/portfolio/closed">{{ _('tümü →') }}</a></span></div>
     <div class="table-scroll"><table class="compact">
-      <tr><th>Sembol</th><th>Açılış</th><th>Kapanış</th><th class="num">Gün</th><th class="num">Gerçekleşen</th><th class="num">%</th></tr>
+      <tr><th>{{ _('Sembol') }}</th><th>{{ _('Açılış') }}</th><th>{{ _('Kapanış') }}</th><th class="num">{{ _('Gün') }}</th><th class="num">{{ _('Gerçekleşen') }}</th><th class="num">%</th></tr>
       {% for t in r.recent_trips %}<tr><td>{{ t.symbol }}</td><td class="small">{{ t.open|trdate }}</td><td class="small">{{ t.close|trdate }}</td>
         <td class="num">{{ t.days }}</td><td class="num {{ t.realized|sgn }}">{{ t.realized|susd }}</td><td class="num {{ t.pct|sgn }}">{{ tp(t.pct) }}</td></tr>{% endfor %}
     </table></div>
@@ -133,31 +133,31 @@
 </div>
 <aside>
   <div class="panel">
-    <h2 style="margin-top:0"><a href="/h/{{ r.symbol }}">{{ r.symbol }}</a> bağlamı</h2>
-    <div class="evrow small">Son kapanış: <b>{{ tn(r.last_close) }}$</b> <span class="muted">({{ r.last_close_day|trdate or 'doğrulanamadı' }}, Yahoo)</span></div>
+    <h2 style="margin-top:0"><a href="/h/{{ r.symbol }}">{{ r.symbol }}</a> {{ _('bağlamı') }}</h2>
+    <div class="evrow small">{{ _('Son kapanış:') }} <b>{{ tn(r.last_close) }}$</b> <span class="muted">{{ _('({0}, Yahoo)', r.last_close_day|trdate or _('doğrulanamadı')) }}</span></div>
     {% set k = r.context.karne %}
-    <div class="evrow small">Karne: {% if k %}<a href="/h/{{ r.symbol }}/karne"><b>{{ tn(k.overall, 1) }}</b></a> <span class="band {{ k.tone }}">{{ k.label }}</span> <span class="muted">({{ k.as_of|trdate }})</span>{% else %}<span class="muted">yok</span>{% endif %}</div>
-    {% if r.sector %}<div class="evrow small">Sektör: {{ r.sector }} · {{ r.industry }}</div>{% endif %}
-    {% if r.earnings %}<div class="evrow small">Sonraki bilanço: <b>{{ r.earnings.day|trdate }}</b>{% if r.earnings.time %} {{ r.earnings.time }} NY{% endif %} <span class="muted">({{ r.earnings.tdays }} işlem günü · {{ r.earnings.source }})</span></div>{% endif %}
-    {% if r.holding %}<div class="evrow small">Elde: {{ tn(r.holding.qty, 2)|replace(',00', '') }} adet · ort. {{ tn(r.holding.avg) }}$ · <span class="{{ r.holding.unreal_pct|sgn }}">{{ tp(r.holding.unreal_pct) }}</span></div>{% endif %}
-    {% if r.thesis %}<div class="evrow small">Tez ({{ r.thesis.status }}): {{ (r.thesis.text or '')[:160] }}{% if r.thesis.rules %}<br>{% for x in r.thesis.rules %}<span class="chip {{ 'neg' if x.status == 'triggered' and not x.good else 'pos' if x.status == 'triggered' else '' }}">{{ x.label }}</span> {% endfor %}{% endif %}
-      <a class="xs" href="/tez#t{{ r.thesis.id }}">aç →</a></div>
-    {% else %}<div class="evrow small">Tez: <span class="muted">yok</span> · <a href="/tez?symbol={{ r.symbol }}">tez yaz →</a></div>{% endif %}
+    <div class="evrow small">{{ _('Karne:') }} {% if k %}<a href="/h/{{ r.symbol }}/karne"><b>{{ tn(k.overall, 1) }}</b></a> <span class="band {{ k.tone }}">{{ k.label }}</span> <span class="muted">({{ k.as_of|trdate }})</span>{% else %}<span class="muted">{{ _('yok') }}</span>{% endif %}</div>
+    {% if r.sector %}<div class="evrow small">{{ _('Sektör: {0} · {1}', r.sector, r.industry) }}</div>{% endif %}
+    {% if r.earnings %}<div class="evrow small">{{ _('Sonraki bilanço:') }} <b>{{ r.earnings.day|trdate }}</b>{% if r.earnings.time %} {{ _('{0} NY', r.earnings.time) }}{% endif %} <span class="muted">{{ _('({0} işlem günü · {1})', r.earnings.tdays, r.earnings.source) }}</span></div>{% endif %}
+    {% if r.holding %}<div class="evrow small">{{ _('Elde: {0} adet · ort. {1}$ ·', tn(r.holding.qty, 2)|replace(',00', ''), tn(r.holding.avg)) }} <span class="{{ r.holding.unreal_pct|sgn }}">{{ tp(r.holding.unreal_pct) }}</span></div>{% endif %}
+    {% if r.thesis %}<div class="evrow small">{{ _('Tez ({0}): {1}', r.thesis.status, (r.thesis.text or '')[:160]) }}{% if r.thesis.rules %}<br>{% for x in r.thesis.rules %}<span class="chip {{ 'neg' if x.status == 'triggered' and not x.good else 'pos' if x.status == 'triggered' else '' }}">{{ x.label }}</span> {% endfor %}{% endif %}
+      <a class="xs" href="/tez#t{{ r.thesis.id }}">{{ _('aç →') }}</a></div>
+    {% else %}<div class="evrow small">{{ _('Tez:') }} <span class="muted">{{ _('yok') }}</span> · <a href="/tez?symbol={{ r.symbol }}">{{ _('tez yaz →') }}</a></div>{% endif %}
   </div>
   {% set s = r.context.setup %}
   {% if s %}<div class="panel" style="margin-top:12px">
-    <h2 style="margin-top:0">Açık setup</h2>
-    <div class="small muted" style="margin-bottom:6px">{{ s.kind }} · {{ s.day|trdate }} · {{ s.status }} · <a href="/setups">setup'lar →</a></div>
+    <h2 style="margin-top:0">{{ _('Açık setup') }}</h2>
+    <div class="small muted" style="margin-bottom:6px">{{ s.kind }} · {{ s.day|trdate }} · {{ s.status }} · <a href="/setups">{{ _('setup\'lar →') }}</a></div>
     <div class="lvl">
-      <div><span class="lbl">Giriş</span>{{ tn(s.entry_lo) }}–{{ tn(s.entry_hi) }}</div>
-      <div><span class="lbl">Stop</span>{{ tn(s.stop) }}</div>
-      <div><span class="lbl">Hedef 1</span>{{ tn(s.t1) }}</div>
-      <div><span class="lbl">Hedef 2</span>{{ tn(s.t2) }}</div>
+      <div><span class="lbl">{{ _('Giriş') }}</span>{{ tn(s.entry_lo) }}–{{ tn(s.entry_hi) }}</div>
+      <div><span class="lbl">{{ _('Stop') }}</span>{{ tn(s.stop) }}</div>
+      <div><span class="lbl">{{ _('Hedef 1') }}</span>{{ tn(s.t1) }}</div>
+      <div><span class="lbl">{{ _('Hedef 2') }}</span>{{ tn(s.t2) }}</div>
     </div>
   </div>{% endif %}
 </aside>
 </div>
 {% elif not err %}
-<div class="empty">Sembol ve yön gir; adet ya da tutar boşsa riske göre önerilen adet hesaplanır. Satışta adet boşsa pozisyonun tamamı varsayılır.</div>
+<div class="empty">{{ _('Sembol ve yön gir; adet ya da tutar boşsa riske göre önerilen adet hesaplanır. Satışta adet boşsa pozisyonun tamamı varsayılır.') }}</div>
 {% endif %}
 {% endblock %}

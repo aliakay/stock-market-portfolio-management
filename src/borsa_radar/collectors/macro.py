@@ -12,14 +12,15 @@ import httpx
 
 from .. import config, db
 from ..util import iso, jaccard, normalize_url, parse_dt, sha, strip_html, title_key, title_tokens, utcnow
+from ..i18n import N_, _tr
 
 log = logging.getLogger(__name__)
 
 FEEDS = [
     ("Fed", "https://www.federalreserve.gov/feeds/press_all.xml"),
-    ("Fed (konuşma)", "https://www.federalreserve.gov/feeds/speeches.xml"),
-    ("CNBC Ekonomi", "https://www.cnbc.com/id/20910258/device/rss/rss.html"),
-    ("CNBC Piyasalar", "https://www.cnbc.com/id/10000664/device/rss/rss.html"),
+    (N_("Fed (konuşma)"), "https://www.federalreserve.gov/feeds/speeches.xml"),
+    (N_("CNBC Ekonomi"), "https://www.cnbc.com/id/20910258/device/rss/rss.html"),
+    (N_("CNBC Piyasalar"), "https://www.cnbc.com/id/10000664/device/rss/rss.html"),
     ("MarketWatch", "https://feeds.content.dowjones.io/public/rss/mw_topstories"),
     ("BLS", "https://www.bls.gov/feed/bls_latest.rss"),
 ]
@@ -79,17 +80,17 @@ class Release:
 
 
 RELEASES = [
-    Release("cpi", "TÜFE / Enflasyon (CPI)", 10, time(8, 30), 5),
-    Release("nfp", "Tarım dışı istihdam (NFP) & işsizlik", 50, time(8, 30), 5),
-    Release("pce", "PCE fiyat endeksi (Fed'in enflasyon ölçüsü)", 54, time(8, 30), 4),
-    Release("gdp", "GSYİH (GDP)", 53, time(8, 30), 4),
-    Release("ppi", "ÜFE (PPI)", 46, time(8, 30), 3),
-    Release("retail", "Perakende satışlar", 9, time(8, 30), 3),
-    Release("jolts", "JOLTS açık iş ilanları", 192, time(10, 0), 3),
-    Release("indpro", "Sanayi üretimi", 13, time(9, 15), 2),
-    Release("claims", "Haftalık işsizlik başvuruları", 180, time(8, 30), 2),
+    Release("cpi", N_("TÜFE / Enflasyon (CPI)"), 10, time(8, 30), 5),
+    Release("nfp", N_("Tarım dışı istihdam (NFP) & işsizlik"), 50, time(8, 30), 5),
+    Release("pce", N_("PCE fiyat endeksi (Fed'in enflasyon ölçüsü)"), 54, time(8, 30), 4),
+    Release("gdp", N_("GSYİH (GDP)"), 53, time(8, 30), 4),
+    Release("ppi", N_("ÜFE (PPI)"), 46, time(8, 30), 3),
+    Release("retail", N_("Perakende satışlar"), 9, time(8, 30), 3),
+    Release("jolts", N_("JOLTS açık iş ilanları"), 192, time(10, 0), 3),
+    Release("indpro", N_("Sanayi üretimi"), 13, time(9, 15), 2),
+    Release("claims", N_("Haftalık işsizlik başvuruları"), 180, time(8, 30), 2),
 ]
-FOMC = Release("fomc", "FOMC faiz kararı", None, time(14, 0), 5)
+FOMC = Release("fomc", N_("FOMC faiz kararı"), None, time(14, 0), 5)
 BY_KEY = {r.key: r for r in RELEASES + [FOMC]}
 
 
@@ -134,9 +135,9 @@ def refresh_earnings(days: int = 90) -> int:
             hour = x.get("hour")
             et = {"bmo": time(7, 0), "amc": time(16, 5)}.get(hour, time(12, 0))
             when = _et(date.fromisoformat(x["date"]), et)
-            label = {"bmo": "açılış öncesi", "amc": "kapanış sonrası"}.get(hour, "saat belirsiz")
-            eps = f", EPS beklentisi {x['epsEstimate']:.2f}" if x.get("epsEstimate") is not None else ""
-            name = f"{t['symbol']} bilanço ({label}{eps})"
+            label = {"bmo": "açılış öncesi", "amc": "kapanış sonrası"}.get(hour, _tr("saat belirsiz"))
+            eps = _tr(", EPS beklentisi {0:.2f}", x['epsEstimate']) if x.get("epsEstimate") is not None else ""
+            name = _tr("{0} bilanço ({1}{2})", t['symbol'], label, eps)
             key_ = f"earnings:{t['symbol']}"
             # date may move: drop stale future entries for this symbol first
             db.execute("DELETE FROM macro_calendar WHERE key = ? AND released = 0 AND release_at > ? AND release_at != ?",
@@ -235,42 +236,42 @@ def _values(key: str) -> tuple[str, dict, str] | None:
     if key == "cpi":
         h, c = _obs("CPIAUCSL"), _obs("CPILFESL")
         (y, yp), (m, mp), (cy, cyp) = _yoy(h), _mom(h), _yoy(c)
-        return (f"CPI ({_month(h[0][0])}): yıllık %{_fmt(y)} (önceki %{_fmt(yp)}), aylık %{_fmt(m)}; çekirdek yıllık %{_fmt(cy)} (önceki %{_fmt(cyp)})",
+        return (_tr("CPI ({0}): yıllık %{1} (önceki %{2}), aylık %{3}; çekirdek yıllık %{4} (önceki %{5})", _month(h[0][0]), _fmt(y), _fmt(yp), _fmt(m), _fmt(cy), _fmt(cyp)),
                 {"yoy": y, "yoy_prev": yp, "mom": m, "mom_prev": mp, "core_yoy": cy, "core_yoy_prev": cyp}, "CPIAUCSL")
     if key == "pce":
         h, c = _obs("PCEPI"), _obs("PCEPILFE")
         (y, yp), (cy, cyp) = _yoy(h), _yoy(c)
-        return (f"PCE ({_month(h[0][0])}): yıllık %{_fmt(y)} (önceki %{_fmt(yp)}); çekirdek %{_fmt(cy)} (önceki %{_fmt(cyp)})",
+        return (_tr("PCE ({0}): yıllık %{1} (önceki %{2}); çekirdek %{3} (önceki %{4})", _month(h[0][0]), _fmt(y), _fmt(yp), _fmt(cy), _fmt(cyp)),
                 {"yoy": y, "yoy_prev": yp, "core_yoy": cy, "core_yoy_prev": cyp}, "PCEPI")
     if key == "ppi":
         h = _obs("PPIFIS")
         (y, yp), (m, mp) = _yoy(h), _mom(h)
-        return (f"PPI ({_month(h[0][0])}): yıllık %{_fmt(y)} (önceki %{_fmt(yp)}), aylık %{_fmt(m)}",
+        return (_tr("PPI ({0}): yıllık %{1} (önceki %{2}), aylık %{3}", _month(h[0][0]), _fmt(y), _fmt(yp), _fmt(m)),
                 {"yoy": y, "yoy_prev": yp, "mom": m, "mom_prev": mp}, "PPIFIS")
     if key == "nfp":
         p, u = _obs("PAYEMS", 3), _obs("UNRATE", 2)
         chg, chg_prev = p[0][1] - p[1][1], p[1][1] - p[2][1]
-        return (f"İstihdam ({_month(p[0][0])}): NFP {chg:+,.0f}K (önceki {chg_prev:+,.0f}K), işsizlik %{_fmt(u[0][1])} (önceki %{_fmt(u[1][1])})",
+        return (_tr("İstihdam ({0}): NFP {1:+,.0f}K (önceki {2:+,.0f}K), işsizlik %{3} (önceki %{4})", _month(p[0][0]), chg, chg_prev, _fmt(u[0][1]), _fmt(u[1][1])),
                 {"nfp_k": chg, "nfp_prev_k": chg_prev, "unrate": u[0][1], "unrate_prev": u[1][1]}, "PAYEMS")
     if key == "gdp":
         g = _obs("A191RL1Q225SBEA", 2)
-        return (f"GSYİH ({g[0][0][:7]} çeyrek): yıllıklandırılmış %{_fmt(g[0][1])} (önceki %{_fmt(g[1][1])})",
+        return (_tr("GSYİH ({0} çeyrek): yıllıklandırılmış %{1} (önceki %{2})", g[0][0][:7], _fmt(g[0][1]), _fmt(g[1][1])),
                 {"gdp": g[0][1], "gdp_prev": g[1][1]}, "A191RL1Q225SBEA")
     if key == "retail":
         r = _obs("RSAFS", 3)
         m, mp = _mom(r)
-        return (f"Perakende satışlar ({_month(r[0][0])}): aylık %{_fmt(m)} (önceki %{_fmt(mp)})", {"mom": m, "mom_prev": mp}, "RSAFS")
+        return (_tr("Perakende satışlar ({0}): aylık %{1} (önceki %{2})", _month(r[0][0]), _fmt(m), _fmt(mp)), {"mom": m, "mom_prev": mp}, "RSAFS")
     if key == "jolts":
         j = _obs("JTSJOL", 2)
-        return (f"JOLTS ({_month(j[0][0])}): {j[0][1]/1000:.2f}M açık pozisyon (önceki {j[1][1]/1000:.2f}M)",
+        return (_tr("JOLTS ({0}): {1:.2f}M açık pozisyon (önceki {2:.2f}M)", _month(j[0][0]), j[0][1]/1000, j[1][1]/1000),
                 {"openings_k": j[0][1], "prev_k": j[1][1]}, "JTSJOL")
     if key == "indpro":
         r = _obs("INDPRO", 3)
         m, mp = _mom(r)
-        return (f"Sanayi üretimi ({_month(r[0][0])}): aylık %{_fmt(m)} (önceki %{_fmt(mp)})", {"mom": m, "mom_prev": mp}, "INDPRO")
+        return (_tr("Sanayi üretimi ({0}): aylık %{1} (önceki %{2})", _month(r[0][0]), _fmt(m), _fmt(mp)), {"mom": m, "mom_prev": mp}, "INDPRO")
     if key == "claims":
         c = _obs("ICSA", 2)
-        return (f"Haftalık işsizlik başvuruları: {c[0][1]/1000:.0f}K (önceki {c[1][1]/1000:.0f}K)",
+        return (_tr("Haftalık işsizlik başvuruları: {0:.0f}K (önceki {1:.0f}K)", c[0][1]/1000, c[1][1]/1000),
                 {"claims_k": c[0][1] / 1000, "prev_k": c[1][1] / 1000}, "ICSA")
     return None
 
@@ -303,7 +304,7 @@ def check_releases() -> int:
             continue
         eid = db.insert_event(
             type="data", source="FRED", title=f"📊 {headline}",
-            body=f"{row['name']} açıklandı. Değerler: {values}",
+            body=_tr("{0} açıklandı. Değerler: {1}", row['name'], values),
             published_at=row["release_at"], dedupe_key=sha("data", row["key"], row["release_at"]),
             status="pending", importance=row["importance"], extra={"key": row["key"], **values},
         )

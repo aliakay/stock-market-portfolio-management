@@ -13,20 +13,21 @@ import httpx
 
 from .. import db
 from ..util import iso, sha, utcnow
+from ..i18n import N_, _tr
 
 log = logging.getLogger(__name__)
 BASE = "https://api.elections.kalshi.com/trade-api/v2"
 
 # series -> (Turkish label, how many upcoming events to keep, kind)
 SERIES = {
-    "KXFEDDECISION": ("Fed kararı", 2, "categorical"),
-    "KXRATECUTCOUNT": ("Yıl içi faiz indirimi sayısı", 1, "categorical"),
-    "KXCPIYOY": ("CPI yıllık", 1, "ladder"),
-    "KXCPI": ("CPI aylık", 1, "ladder"),
-    "KXPAYROLLS": ("Tarım dışı istihdam", 1, "ladder"),
-    "KXU3": ("İşsizlik oranı", 1, "ladder"),
-    "KXGDP": ("GSYİH büyümesi", 1, "ladder"),
-    "KXRECSSNBER": ("Resesyon", 1, "categorical"),
+    "KXFEDDECISION": (N_("Fed kararı"), 2, "categorical"),
+    "KXRATECUTCOUNT": (N_("Yıl içi faiz indirimi sayısı"), 1, "categorical"),
+    "KXCPIYOY": (N_("CPI yıllık"), 1, "ladder"),
+    "KXCPI": (N_("CPI aylık"), 1, "ladder"),
+    "KXPAYROLLS": (N_("Tarım dışı istihdam"), 1, "ladder"),
+    "KXU3": (N_("İşsizlik oranı"), 1, "ladder"),
+    "KXGDP": (N_("GSYİH büyümesi"), 1, "ladder"),
+    "KXRECSSNBER": (N_("Resesyon"), 1, "categorical"),
 }
 SHIFT_PTS = 0.10
 SHIFT_SERIES = {"KXFEDDECISION", "KXRECSSNBER", "KXRATECUTCOUNT"}
@@ -98,11 +99,10 @@ def _detect_shifts() -> None:
         if abs(delta) < SHIFT_PTS:
             continue
         day = utcnow().strftime("%Y-%m-%d")
-        title = (f"🎲 Kalshi: \"{m['event_title']} — {m['label']}\" olasılığı %{old['prob']*100:.0f} → %{m['prob']*100:.0f} "
-                 f"({delta*100:+.0f} puan, 24 saat)")
+        title = (_tr("🎲 Kalshi: \"{0} — {1}\" olasılığı %{2:.0f} → %{3:.0f} ({4:+.0f} puan, 24 saat)", m['event_title'], m['label'], old['prob']*100, m['prob']*100, delta*100))
         db.insert_event(
             type="macro", source="Kalshi", title=title, url=f"https://kalshi.com/markets/{m['series'].lower()}",
-            body=f"Tahmin piyasası olasılık değişimi. Güncel dağılım: {summary_text(m['event_ticker'])}",
+            body=_tr("Tahmin piyasası olasılık değişimi. Güncel dağılım: {0}", summary_text(m['event_ticker'])),
             published_at=iso(utcnow()), dedupe_key=sha("kalshi-shift", m["market_ticker"], day),
             status="pending", extra={"market": m["market_ticker"], "prob": m["prob"], "prob_24h": old["prob"]},
         )
@@ -163,5 +163,5 @@ def context_text() -> str:
             top = ", ".join(f"{i['label']} %{i['prob']*100:.0f}" for i in g["items"][:4])
             lines.append(f"- {g['label']} ({g['title']}): {top}")
         elif g["median"] is not None:
-            lines.append(f"- {g['label']} ({g['title']}): piyasa medyan beklentisi ≈ {g['median']}")
+            lines.append(_tr("- {0} ({1}): piyasa medyan beklentisi ≈ {2}", g['label'], g['title'], g['median']))
     return "\n".join(lines)

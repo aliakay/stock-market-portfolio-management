@@ -14,9 +14,10 @@ from bisect import bisect_right
 from datetime import date, timedelta
 
 from .util import tr_n
+from .i18n import N_, _tr, text_op
 
 SMALL_N = 20              # below this a finding is labelled "küçük örneklem"
-BUCKETS = [("<7 gün", 0, 7), ("7–30 gün", 7, 30), ("30–90 gün", 30, 90), ("90+ gün", 90, None)]
+BUCKETS = [(N_("<7 gün"), 0, 7), (N_("7–30 gün"), 7, 30), (N_("30–90 gün"), 30, 90), (N_("90+ gün"), 90, None)]
 POST_LOSS_DAYS = 3        # trips opened within N calendar days after a losing trip closed
 SIZE_FLAG = 20.0          # % of portfolio value
 DRIFT = (20, 60)          # trading days after exit
@@ -51,7 +52,7 @@ def _worse(a: float | None, b: float | None) -> bool:
 
 
 def _note(n: int) -> str | None:
-    return f"küçük örneklem (n={n})" if n < SMALL_N else None
+    return _tr("küçük örneklem (n={0})", n) if n < SMALL_N else None
 
 
 def _usd(v: float | None, sign: bool = True) -> str:
@@ -224,11 +225,11 @@ def sizing(trips: list[dict], total: list[dict], flag: float = SIZE_FLAG) -> dic
         if t.get("buys", 1) <= 1:
             v = at(t["open"])
             pct = t["cost"] / v * 100 if v and v > 0 else None
-            basis = "tek alım"
+            basis = _tr("tek alım")
         else:
             v = max_between(t["open"], t["close"])
             pct = (t.get("max_cost") or t["cost"]) / v * 100 if v and v > 0 else None
-            basis = "kademeli (alt sınır)"
+            basis = _tr("kademeli (alt sınır)")
         if pct is None:
             continue
         sizes[id(t)] = pct
@@ -287,42 +288,40 @@ def findings(r: dict) -> list[dict]:
     if d["median_win_days"] is not None and d["median_loss_days"] is not None:
         mw, ml = d["median_win_days"], d["median_loss_days"]
         longer = ml > mw * 1.2
-        txt = (f"Kaybeden işlemler medyan {tr_n(ml, 0)} gün, kazananlar {tr_n(mw, 0)} gün tutulmuş."
-               + (" Kaybedenler daha uzun tutuluyor (elden çıkarma etkisi örüntüsü)." if longer else " Kaybedenleri kazananlardan uzun tutma örüntüsü görünmüyor."))
+        txt = (_tr("Kaybeden işlemler medyan {0} gün, kazananlar {1} gün tutulmuş.", tr_n(ml, 0), tr_n(mw, 0))
+               + (_tr(" Kaybedenler daha uzun tutuluyor (elden çıkarma etkisi örüntüsü).") if longer else _tr(" Kaybedenleri kazananlardan uzun tutma örüntüsü görünmüyor.")))
         if d["open_held_long"]:
-            txt += f" Şu an zararda olup tipik kaybeden süresini aşan açık pozisyon: {', '.join(x['symbol'] for x in d['open_held_long'])}."
-        add("disposition", "warn" if longer else "ok", "Kaybedeni tutma, kazananı erken satma", txt, d["n_win"] + d["n_loss"],
+            txt += _tr(" Şu an zararda olup tipik kaybeden süresini aşan açık pozisyon: {0}.", ', '.join(x['symbol'] for x in d['open_held_long']))
+        add("disposition", "warn" if longer else "ok", _tr("Kaybedeni tutma, kazananı erken satma"), txt, d["n_win"] + d["n_loss"],
             {"median_win_days": mw, "median_loss_days": ml, "n_win": d["n_win"], "n_loss": d["n_loss"],
              "open_held_long": [x["symbol"] for x in d["open_held_long"]]},
-            "Zarardaki bir pozisyonu tutmaya devam ederken bunu yeni bir tezle mi yapıyorsun, yoksa başa baş noktasını mı bekliyorsun?")
+            _tr("Zarardaki bir pozisyonu tutmaya devam ederken bunu yeni bir tezle mi yapıyorsun, yoksa başa baş noktasını mı bekliyorsun?"))
 
     pl = r["post_loss"]
     a, b = pl["after"], pl["base"]
     if a["n"]:
         worse = _worse(a["exp"], b["exp"])
-        txt = (f"Bir zararlı işlem kapandıktan sonraki {pl['window']} gün içinde açılan {a['n']} işlemde isabet {_p(a['hit'], 0, False)}, "
-               f"işlem başı beklenti {_usd(a['exp'])} ({_p(a['exp_pct'])}); diğer {b['n']} işlemde isabet {_p(b['hit'], 0, False)}, beklenti {_usd(b['exp'])} ({_p(b['exp_pct'])}).")
+        txt = (_tr("Bir zararlı işlem kapandıktan sonraki {0} gün içinde açılan {1} işlemde isabet {2}, işlem başı beklenti {3} ({4}); diğer {5} işlemde isabet {6}, beklenti {7} ({8}).", pl['window'], a['n'], _p(a['hit'], 0, False), _usd(a['exp']), _p(a['exp_pct']), b['n'], _p(b['hit'], 0, False), _usd(b['exp']), _p(b['exp_pct'])))
         if pl["cost_ratio"]:
-            txt += f" Bu işlemlerin medyan büyüklüğü tüm işlemlerin medyanının {tr_n(pl['cost_ratio'], 2)} katı."
+            txt += _tr(" Bu işlemlerin medyan büyüklüğü tüm işlemlerin medyanının {0} katı.", tr_n(pl['cost_ratio'], 2))
         if pl["same_symbol"]:
-            txt += f" {pl['same_symbol']} tanesi aynı hisseye hemen geri dönüş."
-        add("post_loss", "warn" if worse else "ok", "Zarardan hemen sonra işlem (hırs / intikam kontrolü)", txt, a["n"],
+            txt += _tr(" {0} tanesi aynı hisseye hemen geri dönüş.", pl['same_symbol'])
+        add("post_loss", "warn" if worse else "ok", _tr("Zarardan hemen sonra işlem (hırs / intikam kontrolü)"), txt, a["n"],
             {"after_n": a["n"], "after_hit": a["hit"], "after_exp": a["exp"], "after_exp_pct": a["exp_pct"], "base_n": b["n"],
              "base_hit": b["hit"], "base_exp": b["exp"], "base_exp_pct": b["exp_pct"], "cost_ratio": pl["cost_ratio"],
              "same_symbol": pl["same_symbol"]},
-            "Zararla kapanan bir işlemden sonraki ilk alımda, plan önceden yazılı mıydı yoksa kaybı telafi etme isteği mi vardı?")
+            _tr("Zararla kapanan bir işlemden sonraki ilk alımda, plan önceden yazılı mıydı yoksa kaybı telafi etme isteği mi vardı?"))
 
-    for key, title, q in (("avg_down", "Ortalama düşürme (düşüşte ekleme)",
-                           "Düşüşte eklerken bunu önceden yazılmış bir plana göre mi yaptın, yoksa maliyeti düşürmek için mi?"),
-                          ("add_up", "Kazanana ekleme (yükselişte ekleme)",
-                           "Kazanan pozisyona eklerken risk (stop / pozisyon büyüklüğü) yeniden hesaplandı mı?")):
+    for key, title, q in (("avg_down", _tr("Ortalama düşürme (düşüşte ekleme)"),
+                           _tr("Düşüşte eklerken bunu önceden yazılmış bir plana göre mi yaptın, yoksa maliyeti düşürmek için mi?")),
+                          ("add_up", _tr("Kazanana ekleme (yükselişte ekleme)"),
+                           _tr("Kazanan pozisyona eklerken risk (stop / pozisyon büyüklüğü) yeniden hesaplandı mı?"))):
         s = r[key]
         y, n_ = s["yes"], s["no"]
         if not y["n"]:
             continue
         worse = _worse(y["exp"], n_["exp"])
-        txt = (f"{y['n']} işlemde ({s['events']} ekleme) isabet {_p(y['hit'], 0, False)}, beklenti {_usd(y['exp'])} ({_p(y['exp_pct'])}), toplam {_usd(y['sum'])}; "
-               f"eklemesiz {n_['n']} işlemde isabet {_p(n_['hit'], 0, False)}, beklenti {_usd(n_['exp'])} ({_p(n_['exp_pct'])}), toplam {_usd(n_['sum'])}.")
+        txt = (_tr("{0} işlemde ({1} ekleme) isabet {2}, beklenti {3} ({4}), toplam {5}; eklemesiz {6} işlemde isabet {7}, beklenti {8} ({9}), toplam {10}.", y['n'], s['events'], _p(y['hit'], 0, False), _usd(y['exp']), _p(y['exp_pct']), _usd(y['sum']), n_['n'], _p(n_['hit'], 0, False), _usd(n_['exp']), _p(n_['exp_pct']), _usd(n_['sum'])))
         add(key, ("warn" if worse else "ok") if key == "avg_down" else "info", title, txt, y["n"],
             {"yes_n": y["n"], "yes_hit": y["hit"], "yes_exp": y["exp"], "yes_exp_pct": y["exp_pct"], "yes_sum": y["sum"],
              "no_n": n_["n"], "no_hit": n_["hit"], "no_exp": n_["exp"], "no_exp_pct": n_["exp_pct"], "no_sum": n_["sum"]}, q)
@@ -333,55 +332,50 @@ def findings(r: dict) -> list[dict]:
     if gw[h0]["n"] or gl[h0]["n"]:
         parts = []
         if gw[h0]["n"]:
-            parts.append(f"Kârla satılan {gw[h0]['n']} işlemde fiyat {h0} işlem günü sonra satış fiyatına göre medyan {_p(gw[h0]['median'])} "
-                         f"(satış fiyatının üstünde olan pay %{tr_n(gw[h0]['up_share'], 0)})"
-                         + (f", {h1} gün sonra medyan {_p(gw[h1]['median'])} (n={gw[h1]['n']})" if gw[h1]["n"] else "") + ".")
+            parts.append(_tr("Kârla satılan {0} işlemde fiyat {1} işlem günü sonra satış fiyatına göre medyan {2} (satış fiyatının üstünde olan pay %{3})", gw[h0]['n'], h0, _p(gw[h0]['median']), tr_n(gw[h0]['up_share'], 0))
+                         + (_tr(", {0} gün sonra medyan {1} (n={2})", h1, _p(gw[h1]['median']), gw[h1]['n']) if gw[h1]["n"] else "") + ".")
         if gl[h0]["n"]:
-            parts.append(f"Zararla satılan {gl[h0]['n']} işlemde {h0} gün sonra medyan {_p(gl[h0]['median'])} "
-                         f"(satış fiyatının üstüne dönen pay %{tr_n(gl[h0]['up_share'], 0)})"
-                         + (f", {h1} gün sonra medyan {_p(gl[h1]['median'])} (n={gl[h1]['n']})" if gl[h1]["n"] else "") + ".")
+            parts.append(_tr("Zararla satılan {0} işlemde {1} gün sonra medyan {2} (satış fiyatının üstüne dönen pay %{3})", gl[h0]['n'], h0, _p(gl[h0]['median']), tr_n(gl[h0]['up_share'], 0))
+                         + (_tr(", {0} gün sonra medyan {1} (n={2})", h1, _p(gl[h1]['median']), gl[h1]['n']) if gl[h1]["n"] else "") + ".")
         early = gw[h0]["median"] is not None and gw[h0]["median"] > 5
-        add("after_exit", "warn" if early else "info", "Satıştan sonra fiyat ne yaptı?", " ".join(parts), gw[h0]["n"] + gl[h0]["n"],
+        add("after_exit", "warn" if early else "info", _tr("Satıştan sonra fiyat ne yaptı?"), " ".join(parts), gw[h0]["n"] + gl[h0]["n"],
             {f"win_d{h}_median": gw[h]["median"] for h in ae["horizons"]} | {f"loss_d{h}_median": gl[h]["median"] for h in ae["horizons"]}
             | {f"win_d{h}_n": gw[h]["n"] for h in ae["horizons"]} | {f"loss_d{h}_n": gl[h]["n"] for h in ae["horizons"]},
-            "Çıkışlar önceden belirlenmiş bir kurala (hedef, stop, tez bozulması) mı dayanıyordu, yoksa o günkü hisse mi?")
+            _tr("Çıkışlar önceden belirlenmiş bir kurala (hedef, stop, tez bozulması) mı dayanıyordu, yoksa o günkü hisse mi?"))
 
     hb = [b for b in r["holding"] if b["n"]]
     if len(hb) >= 2:
         best = max(hb, key=lambda b: b["exp"] if b["exp"] is not None else -1e18)
         worst = min(hb, key=lambda b: b["exp"] if b["exp"] is not None else 1e18)
-        txt = (f"En iyi sonuç {best['label']} tutulan işlemlerde (n={best['n']}, isabet {_p(best['hit'], 0, False)}, beklenti {_usd(best['exp'])}); "
-               f"en zayıf {worst['label']} (n={worst['n']}, isabet {_p(worst['hit'], 0, False)}, beklenti {_usd(worst['exp'])}).")
-        add("holding", "info", "Elde tutma süresi", txt, sum(b["n"] for b in hb),
+        txt = (_tr("En iyi sonuç {0} tutulan işlemlerde (n={1}, isabet {2}, beklenti {3}); en zayıf {4} (n={5}, isabet {6}, beklenti {7}).", best['label'], best['n'], _p(best['hit'], 0, False), _usd(best['exp']), worst['label'], worst['n'], _p(worst['hit'], 0, False), _usd(worst['exp'])))
+        add("holding", "info", _tr("Elde tutma süresi"), txt, sum(b["n"] for b in hb),
             {b["label"]: {"n": b["n"], "hit": b["hit"], "exp": b["exp"], "sum": b["sum"]} for b in hb},
-            "Kısa süreli işlemlerin kararları aynı özenle (tez, çıkış kuralı) mı alınıyor?")
+            _tr("Kısa süreli işlemlerin kararları aynı özenle (tez, çıkış kuralı) mı alınıyor?"))
 
     sz = r["sizing"]
     if sz["n"]:
         big = sz["big"]
-        txt = f"Medyan işlem büyüklüğü: portföyün {_p(sz['median'], 1, False)} kadarı. {big['n']} işlem %{tr_n(sz['flag'], 0)} eşiğini aşmış"
+        txt = _tr("Medyan işlem büyüklüğü: portföyün {0} kadarı. {1} işlem %{2} eşiğini aşmış", _p(sz['median'], 1, False), big['n'], tr_n(sz['flag'], 0))
         yrs = [f"{y['year']}: {y['over']}" for y in sz["by_year"] if y["over"]]
         if yrs:
-            txt += f" (yıllara göre {', '.join(yrs)})"
+            txt += _tr(" (yıllara göre {0})", ', '.join(yrs))
         if big["n"]:
-            txt += f": isabet {_p(big['hit'], 0, False)}, beklenti {_usd(big['exp'])}, toplam {_usd(big['sum'])} (diğerleri beklenti {_usd(sz['rest']['exp'])})."
+            txt += _tr(": isabet {0}, beklenti {1}, toplam {2} (diğerleri beklenti {3}).", _p(big['hit'], 0, False), _usd(big['exp']), _usd(big['sum']), _usd(sz['rest']['exp']))
         else:
             txt += "."
-        add("sizing", "warn" if big["n"] and big["sum"] < 0 else "info", "Pozisyon büyüklüğü", txt, sz["n"],
+        add("sizing", "warn" if big["n"] and big["sum"] < 0 else "info", _tr("Pozisyon büyüklüğü"), txt, sz["n"],
             {"median_size_pct": sz["median"], "over_flag_n": big["n"], "over_flag_exp": big["exp"], "over_flag_sum": big["sum"],
              "rest_exp": sz["rest"]["exp"]},
-            "Büyük pozisyonlarda inanç seviyesi ve çıkış kuralı küçüklerden daha net miydi?")
+            _tr("Büyük pozisyonlarda inanç seviyesi ve çıkış kuralı küçüklerden daha net miydi?"))
 
     mo = r["monthly"]
     if mo["busy"]["n"]:
         worse = _worse(mo["busy"]["exp"], mo["calm"]["exp"])
-        txt = (f"Ayda medyan {tr_n(mo['median_n'], 0)} işlem kapanmış; {len(mo['busy_months'])} yoğun ayda (≥{tr_n(mo['threshold'], 0)} işlem) "
-               f"{mo['busy']['n']} işlem: isabet {_p(mo['busy']['hit'], 0, False)}, beklenti {_usd(mo['busy']['exp'])}; "
-               f"diğer aylarda beklenti {_usd(mo['calm']['exp'])}.")
-        add("overtrading", "warn" if worse else "info", "Yoğun işlem ayları", txt, mo["busy"]["n"],
+        txt = (_tr("Ayda medyan {0} işlem kapanmış; {1} yoğun ayda (≥{2} işlem) {3} işlem: isabet {4}, beklenti {5}; diğer aylarda beklenti {6}.", tr_n(mo['median_n'], 0), len(mo['busy_months']), tr_n(mo['threshold'], 0), mo['busy']['n'], _p(mo['busy']['hit'], 0, False), _usd(mo['busy']['exp']), _usd(mo['calm']['exp'])))
+        add("overtrading", "warn" if worse else "info", _tr("Yoğun işlem ayları"), txt, mo["busy"]["n"],
             {"busy_months": mo["busy_months"], "busy_n": mo["busy"]["n"], "busy_exp": mo["busy"]["exp"], "calm_exp": mo["calm"]["exp"],
              "threshold": mo["threshold"]},
-            "Yoğun aylarda işlem sayısını artıran şey yeni fırsatlar mıydı, yoksa piyasayı kaçırma korkusu mu?")
+            _tr("Yoğun aylarda işlem sayısını artıran şey yeni fırsatlar mıydı, yoksa piyasayı kaçırma korkusu mu?"))
     order = {"warn": 0, "info": 1, "ok": 2}
     out.sort(key=lambda f: order[f["tone"]])
     return out
@@ -389,13 +383,12 @@ def findings(r: dict) -> list[dict]:
 
 def summary(r: dict) -> str:
     o = r["overall"]
-    s = (f"{r['first_close']} – {r['last_close']} arasında {o['n']} kapanan işlem: isabet {_p(o['hit'], 0, False)}, "
-         f"işlem başı beklenti {_usd(o['exp'])} ({_p(o['exp_pct'])}), kâr faktörü {tr_n(o['profit_factor'], 2)}, toplam {_usd(o['sum'])}.")
+    s = (_tr("{0} – {1} arasında {2} kapanan işlem: isabet {3}, işlem başı beklenti {4} ({5}), kâr faktörü {6}, toplam {7}.", r['first_close'], r['last_close'], o['n'], _p(o['hit'], 0, False), _usd(o['exp']), _p(o['exp_pct']), tr_n(o['profit_factor'], 2), _usd(o['sum'])))
     warn = [f for f in r["findings"] if f["tone"] == "warn"]
     if warn:
-        s += " Dikkat çeken örüntü: " + ", ".join(f["title"].split(" (")[0].lower() for f in warn[:2]) + "."
+        s += _tr(" Dikkat çeken örüntü: ") + ", ".join(text_op(f["title"], "head_lower") for f in warn[:2]) + "."
     else:
-        s += " Belirgin bir olumsuz davranış örüntüsü görünmüyor."
+        s += _tr(" Belirgin bir olumsuz davranış örüntüsü görünmüyor.")
     return s
 
 
@@ -442,7 +435,7 @@ def compute(max_age: float = 600) -> dict:
     series = prices.series_many({t["symbol"] for t in trips}, (_d(first) - timedelta(days=5)).isoformat()) if first else {}
     as_of = led.days[-1] if led.days else None
     r = analyze(trips, open_pos=portfolio.positions(led=led), total=led.total, series=series, as_of=as_of)
-    r["sources"] = ["radar defteri (işlemler)", "Yahoo günlük kapanış"]
+    r["sources"] = [_tr("radar defteri (işlemler)"), _tr("Yahoo günlük kapanış")]
     _CACHE["r"] = (key, time.time(), r)
     return r
 
@@ -476,5 +469,5 @@ def brief(r: dict | None) -> dict | None:
         "findings": [{"key": f["key"], "tone": f["tone"], "text": f["text"], "n": f["n"], "small_sample": f["note"] is not None,
                       "question": f["question"]} for f in r["findings"]],
         "summary": r["summary"],
-        "note": "Süreç analizi; alım/satım önerisi değildir.",
+        "note": _tr("Süreç analizi; alım/satım önerisi değildir."),
     }

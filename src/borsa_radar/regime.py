@@ -20,22 +20,23 @@ import pandas as pd
 
 from . import breadth, config, db, prices
 from .util import utcnow_iso
+from .i18n import N_, _tr, text_op
 
 log = logging.getLogger(__name__)
 RULES_VER = "v1"
 WEIGHTS = {"trend": 25, "vol": 20, "breadth": 20, "credit": 15, "particip": 10, "curve": 5, "dollar": 5}
-NAMES = {"trend": "Trend (S&P 500)", "vol": "Oynaklık (VIX)", "breadth": "Genişlik", "credit": "Kredi (HYG/LQD)",
-         "particip": "Katılım (RSP, IWM)", "curve": "Getiri eğrisi", "dollar": "Dolar"}
+NAMES = {"trend": "Trend (S&P 500)", "vol": N_("Oynaklık (VIX)"), "breadth": N_("Genişlik"), "credit": N_("Kredi (HYG/LQD)"),
+         "particip": N_("Katılım (RSP, IWM)"), "curve": N_("Getiri eğrisi"), "dollar": N_("Dolar")}
 EXPLAIN = {
-    "trend": "S&P 500 fonunun (SPY) 20, 50 ve 200 günlük ortalamalara göre yeri ve 200 günlükten uzaklığı. Uzun trend yukarıysa zemin sağlamdır.",
-    "vol": "VIX, opsiyon fiyatlarından okunan önümüzdeki 30 günlük beklenen dalgalanma. 20 altı sakin, 30 üstü panik. VIX 3 aylık VIX'in üstüne çıkarsa (ters vade yapısı) kısa vadeli korku yüksektir.",
-    "breadth": "S&P 500 hisselerinin kaçı kendi 50 ve 200 günlük ortalamasının üstünde. Endeksi birkaç dev şirket mi taşıyor, yoksa geniş katılım mı var?",
-    "credit": "Yüksek getirili (riskli) şirket tahvilleri ile yatırım yapılabilir tahviller oranı. Kredi piyasası hisselerden önce bozulur; oran düşüyorsa risk iştahı azalıyor.",
-    "particip": "Eşit ağırlıklı S&P 500 (RSP) ve küçük şirketler (IWM) büyük endeksin önünde mi? Öndeyse yükselişe ortalama hisse de katılıyor.",
-    "curve": "10 yıllık faiz eksi 3 aylık faiz. Negatifse (ters eğri) tarihsel olarak resesyon riski; hızlı faiz sıçraması hisseleri baskılar.",
-    "dollar": "Dolar endeksinin son 20 gündeki yönü. Sert dolar yükselişi küresel risk iştahını daraltır.",
+    "trend": N_("S&P 500 fonunun (SPY) 20, 50 ve 200 günlük ortalamalara göre yeri ve 200 günlükten uzaklığı. Uzun trend yukarıysa zemin sağlamdır."),
+    "vol": N_("VIX, opsiyon fiyatlarından okunan önümüzdeki 30 günlük beklenen dalgalanma. 20 altı sakin, 30 üstü panik. VIX 3 aylık VIX'in üstüne çıkarsa (ters vade yapısı) kısa vadeli korku yüksektir."),
+    "breadth": N_("S&P 500 hisselerinin kaçı kendi 50 ve 200 günlük ortalamasının üstünde. Endeksi birkaç dev şirket mi taşıyor, yoksa geniş katılım mı var?"),
+    "credit": N_("Yüksek getirili (riskli) şirket tahvilleri ile yatırım yapılabilir tahviller oranı. Kredi piyasası hisselerden önce bozulur; oran düşüyorsa risk iştahı azalıyor."),
+    "particip": N_("Eşit ağırlıklı S&P 500 (RSP) ve küçük şirketler (IWM) büyük endeksin önünde mi? Öndeyse yükselişe ortalama hisse de katılıyor."),
+    "curve": N_("10 yıllık faiz eksi 3 aylık faiz. Negatifse (ters eğri) tarihsel olarak resesyon riski; hızlı faiz sıçraması hisseleri baskılar."),
+    "dollar": N_("Dolar endeksinin son 20 gündeki yönü. Sert dolar yükselişi küresel risk iştahını daraltır."),
 }
-LABELS = [(70, "Risk-on Boğa", "pos"), (58, "Temkinli Boğa", "pos"), (45, "Nötr-Dağınık", "warn"), (32, "Risk-off", "neg"), (0, "Ayı", "neg")]
+LABELS = [(70, N_("Risk-on Boğa"), "pos"), (58, N_("Temkinli Boğa"), "pos"), (45, N_("Nötr-Dağınık"), "warn"), (32, "Risk-off", "neg"), (0, N_("Ayı"), "neg")]
 BULLISH = {"Risk-on Boğa", "Temkinli Boğa"}
 
 
@@ -56,8 +57,7 @@ def lin(v: float, x0: float, y0: float, x1: float, y1: float) -> float:
 def score_trend(px: float, s20: float, s50: float, s200: float) -> tuple[float, list[str]]:
     dist = (px / s200 - 1) * 100
     pts = 15 * (px > s20) + 15 * (px > s50) + 25 * (px > s200) + 15 * (s50 > s200) + lin(dist, -8, 0, 8, 30)
-    why = [f"SPY 20/50/200 günlük ortalamaların {'üstünde' if px > s20 else 'altında'}/{'üstünde' if px > s50 else 'altında'}/"
-           f"{'üstünde' if px > s200 else 'altında'}", f"200 günlükten uzaklık %{dist:+.1f}"]
+    why = [_tr("SPY 20/50/200 günlük ortalamaların {0}/{1}/{2}", 'üstünde' if px > s20 else 'altında', 'üstünde' if px > s50 else 'altında', 'üstünde' if px > s200 else 'altında'), _tr("200 günlükten uzaklık %{0:+.1f}", dist)]
     return round(pts, 1), why
 
 
@@ -67,7 +67,7 @@ def score_vol(vix: float, vix3m: float | None) -> tuple[float, list[str]]:
     if vix3m:
         ts = vix / vix3m
         s += 8 if ts < 0.85 else 0 if ts < 1.0 else -20
-        why.append(f"VIX/VIX3M {ts:.2f}" + (" (ters vade yapısı: kısa vadeli korku)" if ts >= 1 else ""))
+        why.append(f"VIX/VIX3M {ts:.2f}" + (_tr(" (ters vade yapısı: kısa vadeli korku)") if ts >= 1 else ""))
     return round(clamp(s), 1), why
 
 
@@ -76,10 +76,10 @@ def score_breadth(above200: float | None, above50: float | None, mcclellan: floa
     if above200 is None:
         if sector_pct is None:
             return None, []
-        return round(lin(sector_pct, 20, 10, 90, 90), 1), [f"Sektör fonlarının %{sector_pct:.0f}'i 200 günlük üstünde (yedek ölçü)"]
+        return round(lin(sector_pct, 20, 10, 90, 90), 1), [_tr("Sektör fonlarının %{0:.0f}'i 200 günlük üstünde (yedek ölçü)", sector_pct)]
     s = 0.6 * lin(above200, 30, 5, 75, 95) + 0.4 * lin(above50 if above50 is not None else above200, 25, 5, 75, 95)
-    why = [f"Hisselerin %{above200:.1f}'i 200g, %{above50:.1f}'i 50g ortalamasının üstünde" if above50 is not None
-           else f"Hisselerin %{above200:.1f}'i 200g üstünde"]
+    why = [_tr("Hisselerin %{0:.1f}'i 200g, %{1:.1f}'i 50g ortalamasının üstünde", above200, above50) if above50 is not None
+           else _tr("Hisselerin %{0:.1f}'i 200g üstünde", above200)]
     if mcclellan is not None:
         s += 5 if mcclellan > 20 else -5 if mcclellan < -20 else 0
         why.append(f"McClellan {mcclellan:+.0f}")
@@ -93,20 +93,20 @@ def score_ratio_trend(ratio: float, sma50: float, chg20: float) -> float:
 
 def score_curve(spread: float, tnx_chg20_bp: float) -> tuple[float, list[str]]:
     s = lin(spread, -1.0, 25, 1.5, 80)
-    why = [f"10Y−3A farkı {spread:+.2f} puan" + (" (ters eğri)" if spread < 0 else "")]
+    why = [_tr("10Y−3A farkı {0:+.2f} puan", spread) + (_tr(" (ters eğri)") if spread < 0 else "")]
     if tnx_chg20_bp > 40:
         s -= 15
-        why.append(f"10Y faiz 20 günde +{tnx_chg20_bp:.0f} baz puan (faiz şoku)")
+        why.append(_tr("10Y faiz 20 günde +{0:.0f} baz puan (faiz şoku)", tnx_chg20_bp))
     return round(clamp(s), 1), why
 
 
 def score_dollar(chg20: float) -> tuple[float, list[str]]:
-    return round(lin(chg20, -3, 75, 3, 25), 1), [f"Dolar endeksi 20 günde %{chg20:+.1f}"]
+    return round(lin(chg20, -3, 75, 3, 25), 1), [_tr("Dolar endeksi 20 günde %{0:+.1f}", chg20)]
 
 
 def score_particip(rsp_rel: float, iwm_rel: float) -> tuple[float, list[str]]:
     s = 50 + lin(rsp_rel, -4, -25, 4, 25) + lin(iwm_rel, -6, -15, 6, 15)
-    return round(clamp(s), 1), [f"RSP SPY'a göre 3 ayda %{rsp_rel:+.1f}", f"IWM SPY'a göre 3 ayda %{iwm_rel:+.1f}"]
+    return round(clamp(s), 1), [_tr("RSP SPY'a göre 3 ayda %{0:+.1f}", rsp_rel), _tr("IWM SPY'a göre 3 ayda %{0:+.1f}", iwm_rel)]
 
 
 def combine(scores: dict[str, float | None], weights: dict[str, float] = WEIGHTS) -> float | None:
@@ -131,12 +131,12 @@ def weather_points(spy_vs20: float, vix_chg5: float, net_ad5: float | None, vix_
     """Four fast signals, each −2..+2."""
     def step(v, cuts):  # cuts ascending: (-2 below c0, -1 below c1, 0 below c2, +1 below c3, else +2)
         return -2 + sum(v >= c for c in cuts)
-    out = [("SPY 20 günlüğe göre", step(spy_vs20, (-2.5, -0.75, 0.75, 2.5))),
-           ("VIX 5 günlük değişim", -step(vix_chg5, (-15, -5, 5, 15)))]
+    out = [(_tr("SPY 20 günlüğe göre"), step(spy_vs20, (-2.5, -0.75, 0.75, 2.5))),
+           (_tr("VIX 5 günlük değişim"), -step(vix_chg5, (-15, -5, 5, 15)))]
     if net_ad5 is not None:
-        out.append(("5 günlük net yükselen−düşen", step(net_ad5, (-600, -150, 150, 600))))
+        out.append((_tr("5 günlük net yükselen−düşen"), step(net_ad5, (-600, -150, 150, 600))))
     if vix_term is not None:
-        out.append(("VIX vade yapısı", 2 if vix_term < 0.85 else 1 if vix_term < 0.92 else 0 if vix_term < 0.98 else -1 if vix_term < 1.03 else -2))
+        out.append((_tr("VIX vade yapısı"), 2 if vix_term < 0.85 else 1 if vix_term < 0.92 else 0 if vix_term < 0.98 else -1 if vix_term < 1.03 else -2))
     return out
 
 
@@ -203,8 +203,8 @@ def compute(m: Market, i: int) -> dict | None:
 
     sc, why = score_trend(px, s20, s50, s200)
     comps["trend"] = {"score": sc, "why": why,
-                      "trigger": f"SPY 200 günlük ({s200:.2f}) altına kapanırsa trend puanı ~25 puan düşer" if px > s200
-                      else f"SPY 200 günlük ({s200:.2f}) üstüne kapanırsa trend puanı ~25 puan artar",
+                      "trigger": _tr("SPY 200 günlük ({0:.2f}) altına kapanırsa trend puanı ~25 puan düşer", s200) if px > s200
+                      else _tr("SPY 200 günlük ({0:.2f}) üstüne kapanırsa trend puanı ~25 puan artar", s200),
                       "levels": {"spy": px, "sma20": s20, "sma50": s50, "sma200": s200}}
 
     vixs = _col(m, "close", "^VIX", i)
@@ -213,8 +213,8 @@ def compute(m: Market, i: int) -> dict | None:
     vix3m = float(v3.iloc[-1]) if v3 is not None else None
     if vix is not None:
         sc, why = score_vol(vix, vix3m)
-        comps["vol"] = {"score": sc, "why": why, "trigger": "VIX 20 üstü kapanış oynaklık puanını 'gergin' bölgeye taşır; 30 üstü etiketi en fazla Risk-off yapar"
-                        if vix < 20 else "VIX 20 altına inerse oynaklık puanı belirgin artar", "levels": {"vix": vix, "vix3m": vix3m}}
+        comps["vol"] = {"score": sc, "why": why, "trigger": _tr("VIX 20 üstü kapanış oynaklık puanını 'gergin' bölgeye taşır; 30 üstü etiketi en fazla Risk-off yapar")
+                        if vix < 20 else _tr("VIX 20 altına inerse oynaklık puanı belirgin artar"), "levels": {"vix": vix, "vix3m": vix3m}}
     else:
         missing.append("VIX")
 
@@ -235,21 +235,21 @@ def compute(m: Market, i: int) -> dict | None:
     sc, why = score_breadth(None if br is None else _nan(br["above200"]), None if br is None else _nan(br["above50"]),
                             None if br is None else _nan(br["mcclellan"]), sector_pct)
     if sc is not None:
-        comps["breadth"] = {"score": sc, "why": why, "trigger": "200 günlük üstündeki hisse oranı %50 altına inerse genişlik zayıf sayılır; %70 üstü güçlü",
+        comps["breadth"] = {"score": sc, "why": why, "trigger": _tr("200 günlük üstündeki hisse oranı %50 altına inerse genişlik zayıf sayılır; %70 üstü güçlü"),
                             "levels": {"above200": None if br is None else _nan(br["above200"]), "sector_pct": sector_pct}}
     else:
-        missing.append("Genişlik")
+        missing.append(_tr("Genişlik"))
 
     hyg, lqd = _col(m, "adj", "HYG", i), _col(m, "adj", "LQD", i)
     if hyg is not None and lqd is not None and len(hyg) >= 60 and len(lqd) >= 60:
         ratio = (hyg / lqd).dropna()
         r_now, r50, r20 = float(ratio.iloc[-1]), _sma(ratio, 50), _chg(ratio, 20)
         sc = round(score_ratio_trend(r_now, r50, r20), 1)
-        comps["credit"] = {"score": sc, "why": [f"HYG/LQD 50 günlük ortalamasının {'üstünde' if r_now > r50 else 'altında'}", f"20 günde %{r20:+.1f}"],
-                           "trigger": f"HYG/LQD oranı 50 günlük ortalaması ({r50:.4f}) {'altına' if r_now > r50 else 'üstüne'} geçerse kredi puanı ~24 puan {'düşer' if r_now > r50 else 'artar'}",
+        comps["credit"] = {"score": sc, "why": [_tr("HYG/LQD 50 günlük ortalamasının {0}", 'üstünde' if r_now > r50 else 'altında'), _tr("20 günde %{0:+.1f}", r20)],
+                           "trigger": _tr("HYG/LQD oranı 50 günlük ortalaması ({0:.4f}) {1} geçerse kredi puanı ~24 puan {2}", r50, _tr('altına') if r_now > r50 else _tr('üstüne'), _tr('düşer') if r_now > r50 else _tr('artar')),
                            "levels": {"ratio": r_now, "sma50": r50}}
     else:
-        missing.append("Kredi")
+        missing.append(_tr("Kredi"))
 
     rsp, iwm = _col(m, "adj", "RSP", i), _col(m, "adj", "IWM", i)
     spya = _col(m, "adj", "SPY", i)
@@ -257,29 +257,29 @@ def compute(m: Market, i: int) -> dict | None:
         rr = _chg(rsp, 63) - _chg(spya, 63)
         ir = _chg(iwm, 63) - _chg(spya, 63)
         sc, why = score_particip(rr, ir)
-        comps["particip"] = {"score": sc, "why": why, "trigger": "RSP ve IWM'in SPY'ı geçmesi katılım puanını yükseltir; ikisi de gerilerse yükseliş dar tabanlı kalır",
+        comps["particip"] = {"score": sc, "why": why, "trigger": _tr("RSP ve IWM'in SPY'ı geçmesi katılım puanını yükseltir; ikisi de gerilerse yükseliş dar tabanlı kalır"),
                              "levels": {"rsp_rel": rr, "iwm_rel": ir}}
     else:
-        missing.append("Katılım")
+        missing.append(_tr("Katılım"))
 
     tnx, irx = _col(m, "close", "^TNX", i), _col(m, "close", "^IRX", i)
     if tnx is not None and irx is not None and len(tnx) > 20:
         spread = float(tnx.iloc[-1] - irx.iloc[-1])
         bp = float((tnx.iloc[-1] - tnx.iloc[-21]) * 100)
         sc, why = score_curve(spread, bp)
-        comps["curve"] = {"score": sc, "why": why, "trigger": "Eğrinin negatife dönmesi veya 10Y faizin 20 günde 40 baz puandan fazla yükselmesi puanı düşürür",
+        comps["curve"] = {"score": sc, "why": why, "trigger": _tr("Eğrinin negatife dönmesi veya 10Y faizin 20 günde 40 baz puandan fazla yükselmesi puanı düşürür"),
                           "levels": {"tnx": float(tnx.iloc[-1]), "irx": float(irx.iloc[-1]), "spread": spread, "tnx_chg20_bp": bp}}
     else:
-        missing.append("Getiri eğrisi")
+        missing.append(_tr("Getiri eğrisi"))
 
     dxy = _col(m, "close", "DX-Y.NYB", i)
     if dxy is not None and len(dxy) > 20:
         c20 = _chg(dxy, 20)
         sc, why = score_dollar(c20)
-        comps["dollar"] = {"score": sc, "why": why, "trigger": "Dolar endeksinin 20 günde %3'ten fazla yükselmesi puanı en alta çeker",
+        comps["dollar"] = {"score": sc, "why": why, "trigger": _tr("Dolar endeksinin 20 günde %3'ten fazla yükselmesi puanı en alta çeker"),
                            "levels": {"dxy": float(dxy.iloc[-1]), "chg20": c20}}
     else:
-        missing.append("Dolar")
+        missing.append(_tr("Dolar"))
 
     for k, c in comps.items():
         c["name"], c["weight"], c["explain"] = NAMES[k], WEIGHTS[k], EXPLAIN[k]
@@ -306,7 +306,7 @@ def compute(m: Market, i: int) -> dict | None:
 
     return {"day": day, "overall": overall, "label": label, "tone": tone, "climate": climate, "weather": weather,
             "weather_parts": wpts, "comps": comps, "missing": missing, "rules_ver": RULES_VER,
-            "breadth_source": "S&P 500 hisseleri" if br is not None else "11 sektör fonu (yedek)" if sector_pct is not None else None}
+            "breadth_source": "S&P 500 hisseleri" if br is not None else _tr("11 sektör fonu (yedek)") if sector_pct is not None else None}
 
 
 def _nan(v):
@@ -314,11 +314,11 @@ def _nan(v):
 
 
 def climate_label(c: float) -> str:
-    return "Sıcak (risk iştahı yüksek)" if c >= 7 else "Ilımlı" if c >= 5 else "Serin" if c >= 3.5 else "Soğuk (risk zemini zayıf)"
+    return _tr("Sıcak (risk iştahı yüksek)") if c >= 7 else _tr("Ilımlı") if c >= 5 else "Serin" if c >= 3.5 else _tr("Soğuk (risk zemini zayıf)")
 
 
 def weather_label(w: float) -> str:
-    return "Güneşli" if w >= 4 else "Açık" if w >= 1 else "Değişken" if w >= -1 else "Gergin" if w >= -4 else "Fırtınalı"
+    return _tr("Güneşli") if w >= 4 else _tr("Açık") if w >= 1 else _tr("Değişken") if w >= -1 else "Gergin" if w >= -4 else _tr("Fırtınalı")
 
 
 # ── persistence / history ────────────────────────────────
@@ -403,8 +403,7 @@ def track_record(horizon: int = 20) -> dict:
 def template_summary(r: dict) -> str:
     comps = sorted(r["comps"].values(), key=lambda c: c["score"])
     weak, strong = comps[0], comps[-1]
-    return (f"Piyasa rejimi {r['label']} ({r['overall']:.0f}/100); en güçlü ayak {strong['name'].lower()} ({strong['score']:.0f}), "
-            f"en zayıf ayak {weak['name'].lower()} ({weak['score']:.0f}).")
+    return (_tr("Piyasa rejimi {0} ({1:.0f}/100); en güçlü ayak {2} ({3:.0f}), en zayıf ayak {4} ({5:.0f}).", r['label'], r['overall'], text_op(_tr(strong['name']), "lower"), strong['score'], text_op(_tr(weak['name']), "lower"), weak['score']))
 
 
 def llm_summary(r: dict, pulse_facts: dict | None = None) -> tuple[str, str]:
@@ -415,18 +414,17 @@ def llm_summary(r: dict, pulse_facts: dict | None = None) -> tuple[str, str]:
     if pulse_facts:
         facts["gun"] = pulse_facts
     payload = json.dumps(facts, ensure_ascii=False)
-    prompt = ("Aşağıdaki ABD piyasa rejimi verisini Türkçe TEK cümleyle yorumla (en fazla 35 kelime), 'Yani' ile başla. "
-              "Yalnızca verilen sayıları kullan; yeni sayı, tarih, yüzde uydurma; al/sat tavsiyesi verme. Sadece cümleyi yaz.\n\n" + payload)
+    prompt = ("Aşağıdaki ABD piyasa rejimi verisini Türkçe TEK cümleyle yorumla (en fazla 35 kelime), 'Yani' ile başla. Yalnızca verilen sayıları kullan; yeni sayı, tarih, yüzde uydurma; al/sat tavsiyesi verme. Sadece cümleyi yaz.\n\n" + payload)
     try:
         text, model = llm.complete(prompt, timeout=120, budget="daily")
     except llm.LLMError as exc:
         log.info("regime summary fallback: %s", exc)
-        return template_summary(r), "şablon"
+        return template_summary(r), _tr("şablon")
     text = " ".join(text.strip().strip('"').split())
     bad = _numbers(text) - _numbers(payload) - {"0", "8", "10", "100", "200", "50", "20"}
     if bad or not text or len(text) > 400:
         log.warning("regime summary rejected (%s): %s", bad, text[:200])
-        return template_summary(r), "şablon (model metni doğrulanamadı)"
+        return template_summary(r), _tr("şablon (model metni doğrulanamadı)")
     return text, model
 
 
@@ -440,6 +438,6 @@ def snapshot(use_llm: bool = True) -> dict | None:
     if not r:
         return None
     from . import pulse
-    summary, model = llm_summary(r, pulse.facts_for_summary(r["day"])) if use_llm else (template_summary(r), "şablon")
+    summary, model = llm_summary(r, pulse.facts_for_summary(r["day"])) if use_llm else (template_summary(r), _tr("şablon"))
     _store(r, summary, model)
     return latest()

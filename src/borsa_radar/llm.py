@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import config, db
+from .i18n import render
 from .util import iso, utcnow
 
 log = logging.getLogger(__name__)
@@ -121,6 +122,7 @@ def complete(prompt: str, *, timeout: int = 240, toolsets: str = "clarify", prio
     "priority" (= priority=True, digests) may use everything.
     routes: optional explicit [(provider, model), ...] tried in order instead of the default pair
     (use default_routes() to append the defaults); duplicates are tried once."""
+    prompt = render(prompt, "tr")   # facts built in a background job carry deferred markers
     if budget_left("priority" if priority else budget) <= 0:
         raise CapReached("daily LLM cap reached" if priority or budget == "daily" else f"LLM budget paced ({budget}): wait")
     routes = [(p, m) for p, m in (list(dict.fromkeys(routes)) if routes else default_routes()) if p and m]

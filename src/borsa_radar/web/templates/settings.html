@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block title %}Ayarlar · Borsa Radar{% endblock %}
+{% block title %}{{ _('Ayarlar · Borsa Radar') }}{% endblock %}
 {% block content %}
-<div class="pf-head"><div><h1 style="margin-bottom:2px">Ayarlar</h1><p class="lede">Bildirim eşikleri, sessiz saatler, özet saatleri, model, setup havuzu ve portföy takibi.</p></div></div>
-{% if saved == 1 %}<div class="flash">Kaydedildi.</div>{% elif saved == 2 %}<div class="flash">Test mesajı gönderildi.</div>{% elif saved == 3 %}<div class="flash err">Telegram gönderimi başarısız (aşağıdaki bildirim geçmişine bakın).</div>{% endif %}
+<div class="pf-head"><div><h1 style="margin-bottom:2px">{{ _('Ayarlar') }}</h1><p class="lede">{{ _('Bildirim eşikleri, sessiz saatler, özet saatleri, model, setup havuzu ve portföy takibi.') }}</p></div></div>
+{% if saved == 1 %}<div class="flash">{{ _('Kaydedildi.') }}</div>{% elif saved == 2 %}<div class="flash">{{ _('Test mesajı gönderildi.') }}</div>{% elif saved == 3 %}<div class="flash err">{{ _('Telegram gönderimi başarısız (aşağıdaki bildirim geçmişine bakın).') }}</div>{% endif %}
 <div class="grid">
   <section>
     <form method="post" class="panel">
@@ -11,31 +11,31 @@
           <label for="{{ k }}" class="muted">{{ label }}</label><input id="{{ k }}" name="{{ k }}" value="{{ s[k] }}">
         {% endfor %}
       </div>
-      <div style="margin-top:12px"><button>Kaydet</button></div>
+      <div style="margin-top:12px"><button>{{ _('Kaydet') }}</button></div>
     </form>
-    <form method="post" action="/settings/test-telegram" style="margin-top:8px"><button class="secondary">Telegram test mesajı gönder</button></form>
+    <form method="post" action="/settings/test-telegram" style="margin-top:8px"><button class="secondary">{{ _('Telegram test mesajı gönder') }}</button></form>
 
-    <h2>Son bildirimler</h2>
+    <h2>{{ _('Son bildirimler') }}</h2>
     <div class="panel">
       <table>
         {% for n in notif %}
         <tr><td class="muted" style="white-space:nowrap">{{ n.created_at|local }}</td><td>{{ n.kind }}</td>
             <td>{{ n.status }}{% if n.error %} <span class="neg" style="font-size:12px">{{ n.error }}</span>{% endif %}</td>
-            <td style="font-size:12px">{{ (n.text|striptags)[:110] }}</td></tr>
-        {% else %}<tr><td class="muted">Henüz yok</td></tr>{% endfor %}
+            <td style="font-size:12px">{{ (n.text|tr|striptags)[:110] }}</td></tr>
+        {% else %}<tr><td class="muted">{{ _('Henüz yok') }}</td></tr>{% endfor %}
       </table>
     </div>
   </section>
   <aside>
     <div class="panel">
-      <h2 style="margin-top:0">Sistem</h2>
+      <h2 style="margin-top:0">{{ _('Sistem') }}</h2>
       <div class="kv" style="grid-template-columns:130px 1fr">
-        <span class="muted">LLM çağrısı (bugün)</span><span>{{ llm_today }} / {{ s.llm_daily_cap }}</span>
-        <span class="muted">Boş disk</span><span>{{ '%.1f'|format(disk) }} GB</span>
+        <span class="muted">{{ _('LLM çağrısı (bugün)') }}</span><span>{{ llm_today }} / {{ s.llm_daily_cap }}</span>
+        <span class="muted">{{ _('Boş disk') }}</span><span>{{ _('{0} GB', '%.1f'|format(disk)) }}</span>
       </div>
-      <h2>Olaylar</h2>
+      <h2>{{ _('Olaylar') }}</h2>
       <table>{% for c in counts %}<tr><td>{{ c.type }}</td><td class="muted">{{ c.status }}</td><td class="num">{{ c.n }}</td></tr>{% endfor %}</table>
-      <h2>Görevler</h2>
+      <h2>{{ _('Görevler') }}</h2>
       <table>
         {% for j in jobs %}
         <tr title="{{ j.last_error or '' }}"><td>{{ j.job }}</td><td class="muted" style="font-size:12px">{{ j.last_run|ago }}</td>

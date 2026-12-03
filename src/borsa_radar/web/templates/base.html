@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="tr">
+<html lang="{{ ui_lang() }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,16 +11,20 @@
 <header>
   <nav class="nav">
     <a class="brand" href="/">📡 Borsa Radar</a>
-    {% for title, href, subs in nav %}<a href="{{ href }}" class="{{ 'active' if nav_section == title }}">{{ title }}</a>{% endfor %}
-    <form class="navsearch" action="/h" method="get"><input name="s" placeholder="Hisse ara (AMZN)" aria-label="Hisse ara" autocomplete="off"></form>
+    {% for title, href, subs in nav %}<a href="{{ href }}" class="{{ 'active' if nav_section == title }}">{{ _(title) }}</a>{% endfor %}
+    <form class="navsearch" action="/h" method="get"><input name="s" placeholder="{{ _('Hisse ara (AMZN)') }}" aria-label="{{ _('Hisse ara') }}" autocomplete="off"></form>
     <span class="sep"></span>
     {% for t in nav_tickers %}
       <a class="tk {% if request.url.path.startswith('/h/' ~ t.symbol) %}active{% endif %}" href="/h/{{ t.symbol }}">{{ t.symbol }}</a>
     {% endfor %}
     <span class="sep"></span>
-    <span class="muted" style="font-size:12px">{% if market_open() %}🟢 ABD piyasası açık{% else %}⚫ ABD piyasası kapalı{% endif %}</span>
+    <span class="muted" style="font-size:12px">{% if market_open() %}🟢 {{ _('ABD piyasası açık') }}{% else %}⚫ {{ _('ABD piyasası kapalı') }}{% endif %}</span>
+    <span class="langswitch" role="group" aria-label="{{ _('Dil') }}">
+      {%- set here = request.url.path ~ ('?' ~ request.url.query if request.url.query else '') -%}
+      {%- for code in ui_langs %}<a href="/lang/{{ code }}?next={{ here|urlencode }}" class="{{ 'active' if ui_lang() == code }}" hreflang="{{ code }}" title="{{ ui_langs[code] }}" {% if ui_lang() == code %}aria-current="true"{% endif %}>{{ code|upper }}</a>{% endfor -%}
+    </span>
   </nav>
-  {% if nav_subs|length > 1 %}<nav class="subnav">{% for title, href in nav_subs %}<a href="{{ href }}" class="{{ 'active' if nav_sub_active == href }}">{{ title }}</a>{% endfor %}</nav>{% endif %}
+  {% if nav_subs|length > 1 %}<nav class="subnav">{% for title, href in nav_subs %}<a href="{{ href }}" class="{{ 'active' if nav_sub_active == href }}">{{ _(title) }}</a>{% endfor %}</nav>{% endif %}
 </header>
 <main>
 {% block content %}{% endblock %}

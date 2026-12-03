@@ -22,7 +22,9 @@ from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
 
 from . import config, db, prices
+from .i18n import fmt_day, fmt_money, fmt_num
 from .util import utcnow_iso
+from .i18n import N_, _tr, render, text_op
 
 log = logging.getLogger(__name__)
 
@@ -39,24 +41,24 @@ DISCOVERY_MIN_STOP_ATR = 1.0  # a stop inside one day's normal range inflates R:
 _OWN = "COALESCE(tier, 'liste') != 'kesif'"            # SQL: own-list rows
 _VISIBLE = f"({_OWN} OR picked = 1)"                    # SQL: rows the pages, digests and alerts deal with
 KINDS = {
-    "pullback": ("Geri Çekilme", "Pullback"),
-    "breakout": ("Kırılım", "Breakout"),
-    "flag": ("Boğa Bayrağı", "Bull Flag"),
-    "bounce": ("Aşırı Satış Sıçraması", "Bounce"),
-    "range": ("Bant Alımı", "Range"),
-    "earnings": ("Bilanço Sonrası", "Post-earnings"),
+    "pullback": (N_("Geri Çekilme"), "Pullback"),
+    "breakout": (N_("Kırılım"), "Breakout"),
+    "flag": (N_("Boğa Bayrağı"), "Bull Flag"),
+    "bounce": (N_("Aşırı Satış Sıçraması"), "Bounce"),
+    "range": (N_("Bant Alımı"), "Range"),
+    "earnings": (N_("Bilanço Sonrası"), "Post-earnings"),
 }
 VALID_DAYS = {"pullback": 4, "breakout": 5, "flag": 5, "bounce": 3, "range": 4, "earnings": 5}
 OPTION_IDEA = {
-    "pullback": "Long call · ~0,40–0,50 delta · 4–6 hafta vade (alternatif: ATM dikey borç spread'i)",
-    "breakout": "Long call · ~0,45–0,55 delta · 2–4 hafta vade (alternatif: dikey borç spread'i)",
-    "flag": "Long call · ~0,45–0,55 delta · 2–4 hafta vade (alternatif: dikey borç spread'i)",
-    "bounce": "Kısa vadeli: ATM dikey borç spread'i · 2–3 hafta (çıplak call yerine; oynaklık yüksek)",
-    "range": "Bant tabanından: dikey borç spread'i, üst bacak bant tavanında · 3–4 hafta",
-    "earnings": "Long call · ~0,50 delta · 3–5 hafta vade (bilanço sonrası IV düştüğü için prim ucuzlar)",
+    "pullback": N_("Long call · ~0,40–0,50 delta · 4–6 hafta vade (alternatif: ATM dikey borç spread'i)"),
+    "breakout": N_("Long call · ~0,45–0,55 delta · 2–4 hafta vade (alternatif: dikey borç spread'i)"),
+    "flag": N_("Long call · ~0,45–0,55 delta · 2–4 hafta vade (alternatif: dikey borç spread'i)"),
+    "bounce": N_("Kısa vadeli: ATM dikey borç spread'i · 2–3 hafta (çıplak call yerine; oynaklık yüksek)"),
+    "range": N_("Bant tabanından: dikey borç spread'i, üst bacak bant tavanında · 3–4 hafta"),
+    "earnings": N_("Long call · ~0,50 delta · 3–5 hafta vade (bilanço sonrası IV düştüğü için prim ucuzlar)"),
 }
-STATUS_TR = {"waiting": "Bekliyor", "triggered": "TETİKLENDİ", "t1": "Hedef 1 ✓", "t2": "Hedef 2 ✓", "stop": "Stop",
-             "time": "Süre doldu (pozisyonda)", "expired": "Tetiklenmedi", "invalid": "İptal (tetik öncesi stop altı)"}
+STATUS_TR = {"waiting": N_("Bekliyor"), "triggered": N_("TETİKLENDİ"), "t1": "Hedef 1 ✓", "t2": "Hedef 2 ✓", "stop": "Stop",
+             "time": N_("Süre doldu (pozisyonda)"), "expired": N_("Tetiklenmedi"), "invalid": N_("İptal (tetik öncesi stop altı)")}
 
 
 # ── indicator arrays (computed once per symbol, reused for every day) ──
@@ -167,34 +169,27 @@ class Setup:
 
 
 def tr_money(v: float | None, d: int = 2) -> str:
-    if v is None:
-        return "—"
-    return (f"{v:,.{d}f}".replace(",", "X").replace(".", ",").replace("X", ".")) + " $"
+    """'1.234,50 $' in Turkish, '$1,234.50' in English."""
+    return fmt_money(v, d)
 
 
 def tr_num(v: float | None, d: int = 1) -> str:
-    return "—" if v is None else f"{v:,.{d}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return fmt_num(v, d)
 
 
 def tr_day(day: str) -> str:
-    m = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"]
-    return f"{int(day[8:10])} {m[int(day[5:7]) - 1]}"
-
-
-_MONTHS = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"]
-_LOC = ["'ta", "'ta", "'ta", "'da", "'ta", "'da", "'da", "'ta", "'de", "'de", "'da", "'ta"]   # Ocak'ta, Nisan'da, Eylül'de …
-_ABL = ["'tan", "'tan", "'tan", "'dan", "'tan", "'dan", "'dan", "'tan", "'den", "'den", "'dan", "'tan"]
+    """'4 Kas' / '4 Nov'."""
+    return fmt_day(day, "short")
 
 
 def tr_de(day: str) -> str:
-    """'4 Kasım'da'"""
-    m = int(day[5:7]) - 1
-    return f"{int(day[8:10])} {_MONTHS[m]}{_LOC[m]}"
+    """'4 Kasım'da' (on 4 November): the sentence around it is translated with the English preposition."""
+    return fmt_day(day, "loc")
 
 
 def tr_den(day: str) -> str:
-    m = int(day[5:7]) - 1
-    return f"{int(day[8:10])} {_MONTHS[m]}{_ABL[m]}"
+    """'4 Kasım'dan' (from 4 November)."""
+    return fmt_day(day, "abl")
 
 
 def _argmax(xs, lo, hi):
@@ -210,7 +205,7 @@ def _argmin(xs, lo, hi):
 def _targets_above(a: Arr, i: int, ref: float, atr: float) -> list[tuple[float, str]]:
     """Resistance candidates above `ref`: recent swing highs and the 52-week high."""
     cands = []
-    for look, name in ((20, "20 günlük zirve"), (60, "3 aylık zirve"), (252, "52 hafta zirvesi")):
+    for look, name in ((20, _tr("20 günlük zirve")), (60, _tr("3 aylık zirve")), (252, _tr("52 hafta zirvesi"))):
         lo = max(0, i - look + 1)
         j, hv = _argmax(a.h, lo, i + 1)
         if hv > ref + 0.3 * atr:
@@ -227,7 +222,7 @@ def _ensure_two(entry: float, atr: float, ts: list[tuple[float, str]], risk: flo
     """Pick T1/T2; fill missing ones with ATR / R multiples (labelled)."""
     ts = [t for t in ts if t[0] > entry + 0.5 * atr]
     if not ts:
-        ts = [(entry + max(2 * risk, 2 * atr), "2R / 2 ATR projeksiyonu")]
+        ts = [(entry + max(2 * risk, 2 * atr), _tr("2R / 2 ATR projeksiyonu"))]
     if len(ts) == 1:
         ts.append((max(ts[0][0] + atr, entry + 3 * risk), "3R projeksiyonu"))
     return ts[0], ts[1]
@@ -248,15 +243,15 @@ def det_pullback(sym: str, a: Arr, i: int):
         return None, None
     px, e20, e50, s200, atr, r = b["px"], b["ema20"], b["ema50"], b["sma200"], b["atr"], b["rsi"]
     if not (e20 > e50 and px > s200 and e50 > s200):
-        return None, "geri çekilme alımı için gereken yukarı trend yapısı yok (EMA20 > EMA50 > SMA200)"
+        return None, _tr("geri çekilme alımı için gereken yukarı trend yapısı yok (EMA20 > EMA50 > SMA200)")
     hi10_j, hi10 = _argmax(a.c, i - 10, i + 1)
     drop = (px / hi10 - 1) * 100
     if not (e50 - 0.25 * atr <= px <= e20 + 0.6 * atr):
         if px > e20 + 0.6 * atr:
-            return None, f"fiyat EMA20'nin ({tr_money(e20)}) %{tr_num((px / e20 - 1) * 100)} üstünde, geri çekilme yok"
-        return None, f"fiyat EMA50'nin ({tr_money(e50)}) altına sarktı, geri çekilme derinleşti"
+            return None, _tr("fiyat EMA20'nin ({0}) %{1} üstünde, geri çekilme yok", tr_money(e20), tr_num((px / e20 - 1) * 100))
+        return None, _tr("fiyat EMA50'nin ({0}) altına sarktı, geri çekilme derinleşti", tr_money(e50))
     if drop > -2.5 or not (35 <= (r or 0) <= 58):
-        return None, "anlamlı bir geri çekilme yok (son 10 günün zirvesinden %2,5'ten az düşüş veya RSI 35–58 dışında)"
+        return None, _tr("anlamlı bir geri çekilme yok (son 10 günün zirvesinden %2,5'ten az düşüş veya RSI 35–58 dışında)")
     vol5 = sum(a.v[i - 4:i + 1]) / 5
     trig = max(e20, a.h[i])
     entry_lo, entry_hi = trig + 0.02 * atr, trig + 0.12 * atr
@@ -264,19 +259,17 @@ def det_pullback(sym: str, a: Arr, i: int):
     stop = low5 - 0.1 * atr
     if entry_lo - stop > 2.6 * atr:
         stop = entry_lo - 2.6 * atr
-        stop_why = "2,6 ATR (dip çok uzakta)"
+        stop_why = _tr("2,6 ATR (dip çok uzakta)")
     else:
-        stop_why = f"{tr_day(a.days[lj])} dibi altı"
+        stop_why = _tr("{0} dibi altı", tr_day(a.days[lj]))
     t1, t2 = _ensure_two((entry_lo + entry_hi) / 2, atr, _targets_above(a, i, entry_hi, atr), (entry_lo + entry_hi) / 2 - stop)
     s = Setup(sym, "pullback", a.days[i], entry_lo, entry_hi, stop, t1[0], t2[0],
-              f"EMA20 + {tr_day(a.days[i])} yükseği üstü", stop_why, t1[1], t2[1],
-              status_line="Trend yukarı, fiyat 20 günlük ortalamaya geri çekilip dinleniyor; tetik henüz gelmedi.",
-              trigger=(f"{sym} {tr_de(a.days[hi10_j])} {tr_money(hi10)} kapanıştan {tr_money(px)}'a geri çekildi (%{tr_num(drop)}). "
-                       f"RSI {tr_num(r)}. EMA20 ({tr_money(e20)}) hâlâ EMA50'nin ({tr_money(e50)}) üstünde, trend yapısı sağlam. "
-                       f"Son 5 günün hacmi 20 günlük ortalamaya göre %{tr_num(vol5 / b['vol20'] * 100, 0)}" + (" (satış baskısı zayıf). " if vol5 < 0.8 * b['vol20'] else ". ") + 
-                       f"Tetik, {tr_money(trig)} üstünde günlük kapanıştır."),
+              _tr("EMA20 + {0} yükseği üstü", tr_day(a.days[i])), stop_why, t1[1], t2[1],
+              status_line=_tr("Trend yukarı, fiyat 20 günlük ortalamaya geri çekilip dinleniyor; tetik henüz gelmedi."),
+              trigger=(_tr("{0} {1} {2} kapanıştan {3}'a geri çekildi (%{4}). RSI {5}. EMA20 ({6}) hâlâ EMA50'nin ({7}) üstünde, trend yapısı sağlam. Son 5 günün hacmi 20 günlük ortalamaya göre %{8}", sym, tr_de(a.days[hi10_j]), tr_money(hi10), tr_money(px), tr_num(drop), tr_num(r), tr_money(e20), tr_money(e50), tr_num(vol5 / b['vol20'] * 100, 0)) + (_tr(" (satış baskısı zayıf). ") if vol5 < 0.8 * b['vol20'] else ". ") + 
+                       _tr("Tetik, {0} üstünde günlük kapanıştır.", tr_money(trig))),
               playbook=_playbook(b, stop_why),
-              yani="Güçlü bir hisse kısa bir mola veriyor; 20 günlük ortalamanın üstüne dönüş, yükselişin sürdüğünü teyit eder.")
+              yani=_tr("Güçlü bir hisse kısa bir mola veriyor; 20 günlük ortalamanın üstüne dönüş, yükselişin sürdüğünü teyit eder."))
     s.reasons = [("trend", 1.0), ("low_vol_pullback", 1.0 if vol5 < b["vol20"] else 0.4)]
     return s, None
 
@@ -296,25 +289,22 @@ def det_breakout(sym: str, a: Arr, i: int):
     width = (hi20 - lo20) / px * 100
     atr_prev = a.atr[i - 20]
     if width > 14 or (atr_prev and atr > atr_prev * 1.05):
-        return None, f"kırılım için gereken sıkışma yok (20 günlük bant %{tr_num(width)} geniş veya ATR genişliyor)"
+        return None, _tr("kırılım için gereken sıkışma yok (20 günlük bant %{0} geniş veya ATR genişliyor)", tr_num(width))
     entry_lo, entry_hi = res + 0.05 * atr, res + 0.25 * atr
     mid = (lo20 + hi20) / 2
     stop = max(mid, entry_lo - 2.5 * atr)
     height = hi20 - lo20
     ts = [t for t in _targets_above(a, i, entry_hi, atr) if t[0] > res + 0.5 * atr]
-    ts.append((res + height, "bant yüksekliği projeksiyonu"))
+    ts.append((res + height, _tr("bant yüksekliği projeksiyonu")))
     ts.sort()
     t1, t2 = _ensure_two((entry_lo + entry_hi) / 2, atr, ts, (entry_lo + entry_hi) / 2 - stop)
     s = Setup(sym, "breakout", a.days[i], entry_lo, entry_hi, stop, t1[0], t2[0],
-              f"{tr_money(res)} direnci üstü ({tr_day(a.days[rj])} yükseği)", "sıkışma bandının ortası altı" if stop == mid else "2,5 ATR",
+              _tr("{0} direnci üstü ({1} yükseği)", tr_money(res), tr_day(a.days[rj])), _tr("sıkışma bandının ortası altı") if stop == mid else "2,5 ATR",
               t1[1], t2[1], band=(lo20, hi20), band_days=20,
-              status_line="Fiyat direncin hemen altında daralan bir bantta; tetik direnç üstü kapanıştır.",
-              trigger=(f"{sym} son 20 seansta {tr_money(lo20)}–{tr_money(hi20)} arasında, %{tr_num(width)} genişliğinde bir bantta sıkıştı. "
-                       f"Fiyat ({tr_money(px)}), {tr_de(a.days[rj])} oluşan {tr_money(res)} direncinin %{tr_num((1 - px / res) * 100)} altında. "
-                       f"Tetik, {tr_money(res)} üstünde günlük kapanıştır."),
-              playbook=(f"Kırılım günü hacim 20 günlük ortalamanın ({tr_num(b['vol20'] / 1e6)} M) üstünde olmalı; değilse yarım pozisyon. "
-                        f"Kırılımdan sonra kapanış yeniden {tr_money(res)} altına dönerse çıkılır. Hedef 1'de yarısı satılır, stop başa başa çekilir."),
-              yani="Hisse bir süredir aynı tavana çarpıyor; tavanın üstünde kapanış yeni bir yükseliş ayağını başlatabilir.")
+              status_line=_tr("Fiyat direncin hemen altında daralan bir bantta; tetik direnç üstü kapanıştır."),
+              trigger=(_tr("{0} son 20 seansta {1}–{2} arasında, %{3} genişliğinde bir bantta sıkıştı. Fiyat ({4}), {5} oluşan {6} direncinin %{7} altında. Tetik, {8} üstünde günlük kapanıştır.", sym, tr_money(lo20), tr_money(hi20), tr_num(width), tr_money(px), tr_de(a.days[rj]), tr_money(res), tr_num((1 - px / res) * 100), tr_money(res))),
+              playbook=(_tr("Kırılım günü hacim 20 günlük ortalamanın ({0} M) üstünde olmalı; değilse yarım pozisyon. Kırılımdan sonra kapanış yeniden {1} altına dönerse çıkılır. Hedef 1'de yarısı satılır, stop başa başa çekilir.", tr_num(b['vol20'] / 1e6), tr_money(res))),
+              yani=_tr("Hisse bir süredir aynı tavana çarpıyor; tavanın üstünde kapanış yeni bir yükseliş ayağını başlatabilir."))
     s.reasons = [("tight", 1.0 if width < 8 else 0.6), ("trend", 1.0 if px > b["sma200"] else 0.3)]
     return s, None
 
@@ -348,19 +338,15 @@ def det_flag(sym: str, a: Arr, i: int):
     vol_pole = max(a.v[start_j:top_i + 1])
     entry_lo, entry_hi = flag_hi + 0.03 * atr, flag_hi + 0.18 * atr
     stop = max(flag_lo - 0.1 * atr, entry_lo - 2.6 * atr)
-    ts = _targets_above(a, i, entry_hi, atr) + [(flag_hi + pole, "bayrak direği projeksiyonu")]
+    ts = _targets_above(a, i, entry_hi, atr) + [(flag_hi + pole, _tr("bayrak direği projeksiyonu"))]
     ts.sort()
     t1, t2 = _ensure_two((entry_lo + entry_hi) / 2, atr, ts, (entry_lo + entry_hi) / 2 - stop)
     s = Setup(sym, "flag", a.days[i], entry_lo, entry_hi, stop, t1[0], t2[0],
-              f"Bayrak üstü {tr_money(flag_hi)} kırılımı", "bayrak dibi altı", t1[1], t2[1], band=(flag_lo, flag_hi), band_days=flag_len,
-              status_line="Sert yükselişin ardından fiyat dar bir bantta soluklanıyor; tetik bayrak üst sınırının kırılmasıdır.",
-              trigger=(f"{sym} {tr_de(a.days[start_j])} {tr_money(start)} iken {tr_de(a.days[top_i])} {tr_money(top)} seviyesine yükseldi "
-                       f"(%{tr_num(pole / start * 100)}); bu bayrak direğidir. O günden beri fiyat {tr_money(flag_lo)} ile {tr_money(flag_hi)} arasında. "
-                       f"Günlük hacim direkteki {tr_num(vol_pole / 1e6)} M zirveden son seansta {tr_num(a.v[i] / 1e6)} M seviyesine geriledi. "
-                       f"Tetik, {tr_money(flag_hi)} üstünde günlük kapanıştır."),
-              playbook=(f"Kırılım günü kapanış {tr_money(flag_hi)} üstünde olmalı; gün içi aşıp altında kapanırsa giriş yok. "
-                        f"Kırılım sonrası kapanış yeniden bayrağın içine dönerse pozisyon kapatılır. Hedef 1'de yarısı satılır, kalan Hedef 2'ye taşınır."),
-              yani="Hisse hızlı yükselişin ardından nefesleniyor; bandın üstüne çıkarsa yükseliş devam edebilir.")
+              _tr("Bayrak üstü {0} kırılımı", tr_money(flag_hi)), _tr("bayrak dibi altı"), t1[1], t2[1], band=(flag_lo, flag_hi), band_days=flag_len,
+              status_line=_tr("Sert yükselişin ardından fiyat dar bir bantta soluklanıyor; tetik bayrak üst sınırının kırılmasıdır."),
+              trigger=(_tr("{0} {1} {2} iken {3} {4} seviyesine yükseldi (%{5}); bu bayrak direğidir. O günden beri fiyat {6} ile {7} arasında. Günlük hacim direkteki {8} M zirveden son seansta {9} M seviyesine geriledi. Tetik, {10} üstünde günlük kapanıştır.", sym, tr_de(a.days[start_j]), tr_money(start), tr_de(a.days[top_i]), tr_money(top), tr_num(pole / start * 100), tr_money(flag_lo), tr_money(flag_hi), tr_num(vol_pole / 1e6), tr_num(a.v[i] / 1e6), tr_money(flag_hi))),
+              playbook=(_tr("Kırılım günü kapanış {0} üstünde olmalı; gün içi aşıp altında kapanırsa giriş yok. Kırılım sonrası kapanış yeniden bayrağın içine dönerse pozisyon kapatılır. Hedef 1'de yarısı satılır, kalan Hedef 2'ye taşınır.", tr_money(flag_hi))),
+              yani=_tr("Hisse hızlı yükselişin ardından nefesleniyor; bandın üstüne çıkarsa yükseliş devam edebilir."))
     s.reasons = [("vol_dry", 1.0 if a.v[i] < 0.7 * vol_pole else 0.5), ("trend", 1.0 if px > b["sma200"] else 0.4)]
     return s, None
 
@@ -379,19 +365,17 @@ def det_bounce(sym: str, a: Arr, i: int):
     entry_lo, entry_hi = trig + 0.02 * atr, trig + 0.15 * atr
     lj, low = _argmin(a.l, i - 4, i + 1)
     stop = max(low - 0.25 * atr, entry_lo - 2.5 * atr)
-    ts = [(b["ema20"], "EMA20 (ortalamaya dönüş)")] if b["ema20"] > entry_hi + 0.5 * atr else []
-    ts += [(b["sma50"], "50 günlük ortalama")] if b["sma50"] > entry_hi + 0.5 * atr else []
+    ts = [(b["ema20"], _tr("EMA20 (ortalamaya dönüş)"))] if b["ema20"] > entry_hi + 0.5 * atr else []
+    ts += [(b["sma50"], _tr("50 günlük ortalama"))] if b["sma50"] > entry_hi + 0.5 * atr else []
     ts += _targets_above(a, i, entry_hi, atr)[:1]
     ts.sort()
     t1, t2 = _ensure_two((entry_lo + entry_hi) / 2, atr, ts, (entry_lo + entry_hi) / 2 - stop)
     s = Setup(sym, "bounce", a.days[i], entry_lo, entry_hi, stop, t1[0], t2[0],
-              f"{tr_day(a.days[i])} yükseği üstü", f"{tr_day(a.days[lj])} dibi altı", t1[1], t2[1],
-              status_line="Uzun vadeli trend yukarıyken fiyat kısa vadede aşırı satıldı; tetik bir önceki günün yükseği üstü kapanıştır.",
-              trigger=(f"{sym} son 5 seansın {downs}'ünde düştü, RSI {tr_num(r)} ile aşırı satış bölgesinde. Fiyat ({tr_money(px)}) 200 günlük "
-                       f"ortalamanın ({tr_money(b['sma200'])}) %{tr_num((px / b['sma200'] - 1) * 100)} {'üstünde' if px >= b['sma200'] else 'altında'}. "
-                       f"Tetik, {tr_money(trig)} üstünde günlük kapanıştır."),
-              playbook="Düşen bıçağı tutmamak için tetik beklenir. Sıçrama kısa vadelidir: Hedef 1'de en az yarısı satılır, kalan için stop başa başa çekilir.",
-              yani="Sağlam bir hisse kısa sürede fazla satıldı; dönüş teyidi gelirse ortalamaya doğru bir tepki yükselişi beklenebilir.")
+              _tr("{0} yükseği üstü", tr_day(a.days[i])), _tr("{0} dibi altı", tr_day(a.days[lj])), t1[1], t2[1],
+              status_line=_tr("Uzun vadeli trend yukarıyken fiyat kısa vadede aşırı satıldı; tetik bir önceki günün yükseği üstü kapanıştır."),
+              trigger=(_tr("{0} son 5 seansın {1}'ünde düştü, RSI {2} ile aşırı satış bölgesinde. Fiyat ({3}) 200 günlük ortalamanın ({4}) %{5} {6}. Tetik, {7} üstünde günlük kapanıştır.", sym, downs, tr_num(r), tr_money(px), tr_money(b['sma200']), tr_num((px / b['sma200'] - 1) * 100), 'üstünde' if px >= b['sma200'] else 'altında', tr_money(trig))),
+              playbook=_tr("Düşen bıçağı tutmamak için tetik beklenir. Sıçrama kısa vadelidir: Hedef 1'de en az yarısı satılır, kalan için stop başa başa çekilir."),
+              yani=_tr("Sağlam bir hisse kısa sürede fazla satıldı; dönüş teyidi gelirse ortalamaya doğru bir tepki yükselişi beklenebilir."))
     s.reasons = [("oversold", 1.0 if r < 28 else 0.7)]
     return s, None
 
@@ -418,13 +402,12 @@ def det_range(sym: str, a: Arr, i: int):
     stop = lo - 0.25 * atr
     mid = (hi + lo) / 2
     s = Setup(sym, "range", a.days[i], entry_lo, entry_hi, stop, mid, hi - 0.1 * atr,
-              f"{tr_day(a.days[i])} yükseği üstü (bant tabanında)", "bant tabanı altı", "bant ortası", "bant tavanı",
+              _tr("{0} yükseği üstü (bant tabanında)", tr_day(a.days[i])), _tr("bant tabanı altı"), _tr("bant ortası"), _tr("bant tavanı"),
               band=(lo, hi), band_days=look,
-              status_line="Fiyat yatay bir bandın tabanında; tetik tabandan dönüş kapanışıdır.",
-              trigger=(f"{sym} son {look} seansta {tr_money(lo)}–{tr_money(hi)} bandında (genişlik %{tr_num(width)}); tabana {touch_lo}, tavana {touch_hi} kez değdi. "
-                       f"Fiyat ({tr_money(px)}) bandın alt çeyreğinde. Tetik, {tr_money(trig)} üstünde günlük kapanıştır."),
-              playbook="Bant işlemi: tavana yaklaşınca çıkılır, tavan kırılırsa kalan pozisyon Kırılım kurallarıyla izlenir. Taban altında kapanış = çıkış.",
-              yani="Hisse belli bir aralıkta gidip geliyor ve şu an aralığın dibinde; tepki gelirse bandın ortasına/tavanına dönüş hedeflenir.")
+              status_line=_tr("Fiyat yatay bir bandın tabanında; tetik tabandan dönüş kapanışıdır."),
+              trigger=(_tr("{0} son {1} seansta {2}–{3} bandında (genişlik %{4}); tabana {5}, tavana {6} kez değdi. Fiyat ({7}) bandın alt çeyreğinde. Tetik, {8} üstünde günlük kapanıştır.", sym, look, tr_money(lo), tr_money(hi), tr_num(width), touch_lo, touch_hi, tr_money(px), tr_money(trig))),
+              playbook=_tr("Bant işlemi: tavana yaklaşınca çıkılır, tavan kırılırsa kalan pozisyon Kırılım kurallarıyla izlenir. Taban altında kapanış = çıkış."),
+              yani=_tr("Hisse belli bir aralıkta gidip geliyor ve şu an aralığın dibinde; tepki gelirse bandın ortasına/tavanına dönüş hedeflenir."))
     s.reasons = [("touches", min(1.0, (touch_lo + touch_hi) / 6))]
     return s, None
 
@@ -447,20 +430,18 @@ def det_earnings(sym: str, a: Arr, i: int, earn_days):
             continue
         gap_lo = a.l[k]
         if min(a.c[k + 1:i + 1]) < gap_lo:
-            return None, "bilanço sonrası boşluk korunamadı (fiyat boşluk gününün dibinin altına indi)"
+            return None, _tr("bilanço sonrası boşluk korunamadı (fiyat boşluk gününün dibinin altına indi)")
         hi_post = max(a.h[k:i + 1])
         entry_lo, entry_hi = hi_post + 0.03 * atr, hi_post + 0.18 * atr
         stop = max(gap_lo - 0.1 * atr, entry_lo - 2.8 * atr)
         t1, t2 = _ensure_two((entry_lo + entry_hi) / 2, atr, _targets_above(a, i, entry_hi, atr), (entry_lo + entry_hi) / 2 - stop)
         s = Setup(sym, "earnings", a.days[i], entry_lo, entry_hi, stop, t1[0], t2[0],
-                  f"bilanço sonrası zirve {tr_money(hi_post)} üstü", f"boşluk günü ({tr_day(a.days[k])}) dibi altı", t1[1], t2[1],
+                  _tr("bilanço sonrası zirve {0} üstü", tr_money(hi_post)), _tr("boşluk günü ({0}) dibi altı", tr_day(a.days[k])), t1[1], t2[1],
                   band=(min(a.l[k + 1:i + 1]), hi_post), band_days=i - k,
-                  status_line="Bilanço sonrası güçlü hacimli boşluk korunuyor; tetik bilanço sonrası zirvenin aşılmasıdır.",
-                  trigger=(f"{sym} {tr_de(a.days[k])} bilanço sonrası %{tr_num(gap)} boşlukla açıldı ve günü %{tr_num(move)} yükselişle kapattı; "
-                           f"hacim 20 günlük ortalamanın {tr_num(a.v[k] / vol20)} katıydı. O günden beri fiyat boşluk gününün dibinin "
-                           f"({tr_money(gap_lo)}) üstünde. Tetik, {tr_money(hi_post)} üstünde günlük kapanıştır."),
-                  playbook="Bilanço sonrası kayma (PEAD) eğilimi: güçlü sürprizler haftalarca fiyatlanmaya devam edebilir. Boşluk günü dibinin altında kapanış tezi bozar.",
-                  yani="Şirket beklentiyi aştı ve piyasa bunu hacimle onayladı; yükseliş genelde birkaç hafta devam edebilir.")
+                  status_line=_tr("Bilanço sonrası güçlü hacimli boşluk korunuyor; tetik bilanço sonrası zirvenin aşılmasıdır."),
+                  trigger=(_tr("{0} {1} bilanço sonrası %{2} boşlukla açıldı ve günü %{3} yükselişle kapattı; hacim 20 günlük ortalamanın {4} katıydı. O günden beri fiyat boşluk gününün dibinin ({5}) üstünde. Tetik, {6} üstünde günlük kapanıştır.", sym, tr_de(a.days[k]), tr_num(gap), tr_num(move), tr_num(a.v[k] / vol20), tr_money(gap_lo), tr_money(hi_post))),
+                  playbook=_tr("Bilanço sonrası kayma (PEAD) eğilimi: güçlü sürprizler haftalarca fiyatlanmaya devam edebilir. Boşluk günü dibinin altında kapanış tezi bozar."),
+                  yani=_tr("Şirket beklentiyi aştı ve piyasa bunu hacimle onayladı; yükseliş genelde birkaç hafta devam edebilir."))
         s.reasons = [("gap", min(1.0, gap / 8))]
         return s, None
     return None, None
@@ -470,9 +451,7 @@ DETECTORS = [det_earnings, det_flag, det_breakout, det_pullback, det_bounce, det
 
 
 def _playbook(b: dict, stop_why: str) -> str:
-    return (f"Tetik günü hacim 20 günlük ortalamanın ({tr_num(b['vol20'] / 1e6)} M) altındaysa yarım pozisyonla başlanır. "
-            f"Stop ({stop_why}) kapanış bazlı izlenir; ATR {tr_money(b['atr'])} olduğundan gün içi iğneler stop'u yoklayabilir. "
-            "Hedef 1'de yarısı satılır, stop başa baş noktasına çekilir, kalan Hedef 2'ye taşınır.")
+    return (_tr("Tetik günü hacim 20 günlük ortalamanın ({0} M) altındaysa yarım pozisyonla başlanır. Stop ({1}) kapanış bazlı izlenir; ATR {2} olduğundan gün içi iğneler stop'u yoklayabilir. Hedef 1'de yarısı satılır, stop başa baş noktasına çekilir, kalan Hedef 2'ye taşınır.", tr_num(b['vol20'] / 1e6), stop_why, tr_money(b['atr'])))
 
 
 def quality(s: Setup, a: Arr, i: int, spy: prices.Series | None, regime_score: float | None) -> float:
@@ -496,7 +475,7 @@ def quality(s: Setup, a: Arr, i: int, spy: prices.Series | None, regime_score: f
 
 
 def strength(q: float) -> tuple[str, str]:
-    return ("Güçlü", "pos") if q >= 70 else ("Orta", "warn") if q >= 50 else ("Zayıf", "neg")
+    return (_tr("Güçlü"), "pos") if q >= 70 else ("Orta", "warn") if q >= 50 else (_tr("Zayıf"), "neg")
 
 
 # ── scanning ──────────────────────────────────────────────
@@ -577,17 +556,16 @@ def _earn_days(sym: str, fmp: bool = True) -> set[str]:
 def scan_symbol(sym: str, a: Arr, i: int, spy, regime_score, earn: set[str] | None) -> tuple[list[Setup], str | None]:
     found, why, rr_why = [], None, None
     if i < 200 or a.vol20[i] is None:
-        return [], "yeterli fiyat geçmişi yok (200 seans)"
+        return [], _tr("yeterli fiyat geçmişi yok (200 seans)")
     if a.vol20[i] * a.c[i] < MIN_DOLLAR_VOL:
-        return [], f"günlük işlem hacmi ince (20g ort. {tr_num(a.vol20[i] * a.c[i] / 1e6)} M$)"
+        return [], _tr("günlük işlem hacmi ince (20g ort. {0} M$)", tr_num(a.vol20[i] * a.c[i] / 1e6))
     for det in DETECTORS:
         s, r = det(sym, a, i, earn) if det is det_earnings else det(sym, a, i)
         if s:
             if s.risk <= 0 or s.t1 <= s.entry:
                 continue
             if s.rr < MIN_RR:
-                rr_why = rr_why or (f"{KINDS[s.kind][0].lower()} var ama ağırlıklı R:R 1:{tr_num(s.rr)} (eşik 1:{tr_num(MIN_RR)}); "
-                              f"mantıklı stop {tr_money(s.stop)}, hedefler {tr_money(s.t1)} ve {tr_money(s.t2)}")
+                rr_why = rr_why or (_tr("{0} var ama ağırlıklı R:R 1:{1} (eşik 1:{2}); mantıklı stop {3}, hedefler {4} ve {5}", text_op(_tr(KINDS[s.kind][0]), "lower"), tr_num(s.rr), tr_num(MIN_RR), tr_money(s.stop), tr_money(s.t1), tr_money(s.t2)))
                 continue
             s.quality = quality(s, a, i, spy, regime_score)
             s.ind = {"rsi": a.rsi[i], "ema20": a.ema20[i], "ema50": a.ema50[i], "sma200": a.sma200[i], "atr": a.atr[i],
@@ -598,15 +576,15 @@ def scan_symbol(sym: str, a: Arr, i: int, spy, regime_score, earn: set[str] | No
     if not found:
         px, s50, s200 = a.c[i], a.sma50[i], a.sma200[i]
         if px < s50 and px < s200:
-            why = f"düşüş trendi: {tr_money(px)} (50g {tr_money(s50)}, 200g {tr_money(s200)})"
+            why = _tr("düşüş trendi: {0} (50g {1}, 200g {2})", tr_money(px), tr_money(s50), tr_money(s200))
         elif rr_why:
             why = rr_why
         elif a.ema20[i] and px > a.ema20[i] + 2 * a.atr[i]:
-            why = f"fiyat uzamış: EMA20'nin ({tr_money(a.ema20[i])}) %{tr_num((px / a.ema20[i] - 1) * 100)} üstünde, kovalama riski"
+            why = _tr("fiyat uzamış: EMA20'nin ({0}) %{1} üstünde, kovalama riski", tr_money(a.ema20[i]), tr_num((px / a.ema20[i] - 1) * 100))
         elif px < s50 and px >= s200:
-            why = f"200 günlüğün üstünde ama 50 günlüğün ({tr_money(s50)}) altında; trend yapısı bozuk, net kurulum yok"
+            why = _tr("200 günlüğün üstünde ama 50 günlüğün ({0}) altında; trend yapısı bozuk, net kurulum yok", tr_money(s50))
         elif not why:
-            why = "tanımlı kurulumların hiçbiri oluşmadı"
+            why = _tr("tanımlı kurulumların hiçbiri oluşmadı")
     found.sort(key=lambda s: -s.quality)
     return found[:1], None if found else why   # one setup per symbol per day: the best one
 
@@ -618,12 +596,12 @@ def _regime_score(day: str) -> tuple[float | None, str | None]:
 
 def _why_group(why: str | None) -> str:
     """Short bucket for the discovery tier, where 'why not' is reported as counts instead of one line per name."""
-    w = why or ""
-    for key, label in (("düşüş trendi", "düşüş trendinde"), ("işlem hacmi ince", "işlem hacmi ince"), ("yeterli fiyat geçmişi yok", "fiyat geçmişi kısa"),
-                       ("R:R", "risk-ödül oranı yetersiz"), ("fiyat uzamış", "fiyat uzamış"), ("50 günlüğün", "trend yapısı bozuk")):
+    w = render(why or "", "tr")   # the reason may be a deferred marker: match on the Turkish text
+    for key, label in (("düşüş trendi", _tr("düşüş trendinde")), ("işlem hacmi ince", _tr("işlem hacmi ince")), ("yeterli fiyat geçmişi yok", _tr("fiyat geçmişi kısa")),
+                       ("R:R", _tr("risk-ödül oranı yetersiz")), ("fiyat uzamış", _tr("fiyat uzamış")), ("50 günlüğün", _tr("trend yapısı bozuk"))):
         if key in w:
             return label
-    return "tanımlı kurulum yok"
+    return _tr("tanımlı kurulum yok")
 
 
 def scan(day: str | None = None, *, source: str = "live", refresh: bool = True, wide: bool = True) -> dict:
@@ -652,7 +630,7 @@ def scan(day: str | None = None, *, source: str = "live", refresh: bool = True, 
             if is_disc:
                 wstat["no_data"] += 1
             else:
-                skipped.append({**u, "why": "bu gün için fiyat verisi yok"})
+                skipped.append({**u, "why": _tr("bu gün için fiyat verisi yok")})
             continue
         a = Arr(bars)
         ss, why = scan_symbol(u["symbol"], a, a.n - 1, spy, rscore, lambda sym=u["symbol"], f=not is_disc: _earn_days(sym, fmp=f))
@@ -709,8 +687,7 @@ def _earnings_inside(sym: str, day: str, until: str) -> str | None:
     for r in rows:
         d = str(r.get("index") or "")[:10]
         if len(d) == 10 and day < d <= until:
-            return (f"Bilanço {tr_day(d)}: setup süresi içinde (Yahoo takvimi). Bilanço öncesi tetiklere güvenme; "
-                    "pozisyon bilançoya taşınırsa boşluk riski stop'u atlayabilir.")
+            return (_tr("Bilanço {0}: setup süresi içinde (Yahoo takvimi). Bilanço öncesi tetiklere güvenme; pozisyon bilançoya taşınırsa boşluk riski stop'u atlayabilir.", tr_day(d)))
     return None
 
 
@@ -901,11 +878,11 @@ def _status_alert(r: dict, st: dict) -> None:
     name = KINDS.get(r["kind"], (r["kind"],))[0]
     msg = f"{icon} <b>{r['symbol']}</b> {name} ({tr_day(r['day'])}): {STATUS_TR.get(st['status'], st['status'])}"
     if st["status"] == "triggered" and st.get("trig_px"):
-        msg += f" — giriş {tr_money(st['trig_px'])}, stop {tr_money(r['stop'])}, H1 {tr_money(r['t1'])}"
+        msg += _tr(" — giriş {0}, stop {1}, H1 {2}", tr_money(st['trig_px']), tr_money(r['stop']), tr_money(r['t1']))
     elif st.get("exit_px") and st.get("r_mult") is not None:
-        msg += f" — çıkış {tr_money(st['exit_px'])}, sonuç {tr_num(st['r_mult'])}R"
+        msg += _tr(" — çıkış {0}, sonuç {1}R", tr_money(st['exit_px']), tr_num(st['r_mult']))
     elif st["status"] == "t1":
-        msg += f" — stop başabaşa çekildi, H2 {tr_money(r['t2'])}"
+        msg += _tr(" — stop başabaşa çekildi, H2 {0}", tr_money(r['t2']))
     notifier.enqueue(msg + f"\n🔗 {config.PUBLIC_BASE_URL}/h/{r['symbol']}", kind="setups")
 
 
@@ -1039,11 +1016,11 @@ def macro_warnings(sym: str, day: str, until: str) -> list[str]:
     out = []
     for r in rows:
         when = datetime.fromisoformat(r["release_at"]).astimezone(config.NY_TZ)
-        gun = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"][when.weekday()]
+        gun = [_tr("Pazartesi"), _tr("Salı"), _tr("Çarşamba"), _tr("Perşembe"), _tr("Cuma"), _tr("Cumartesi"), _tr("Pazar")][when.weekday()]
         if r["key"] == f"earnings:{sym}":
-            out.append(f"Bilanço {tr_day(when.date().isoformat())} {gun}: setup süresi içinde. Bilanço öncesi tetiklere güvenme; pozisyon bilançoya taşınırsa boşluk riski stop'u atlayabilir.")
+            out.append(_tr("Bilanço {0} {1}: setup süresi içinde. Bilanço öncesi tetiklere güvenme; pozisyon bilançoya taşınırsa boşluk riski stop'u atlayabilir.", tr_day(when.date().isoformat()), gun))
         elif not r["key"].startswith("earnings:"):
-            out.append(f"Makro olay penceresi: {r['name']} {tr_day(when.date().isoformat())} {gun}. Tetik bu güne denk gelirse güvenilirlik düşer.")
+            out.append(_tr("Makro olay penceresi: {0} {1} {2}. Tetik bu güne denk gelirse güvenilirlik düşer.", r['name'], tr_day(when.date().isoformat()), gun))
     return out[:3]
 
 
@@ -1079,9 +1056,9 @@ def report(day: str | None = None) -> dict:
     meta = dict(meta) if meta else {}
     skipped = json.loads(meta.get("skipped") or "[]")
     rscore, rlabel = _regime_score(day) if day else (None, None)
-    down = [x for x in skipped if (x.get("why") or "").startswith("düşüş trendi")]
+    down = [x for x in skipped if render(x.get("why") or "", "tr").startswith("düşüş trendi")]
     for x in down:
-        x["why_short"] = x["why"].split(": ", 1)[-1]
+        x["why_short"] = text_op(x["why"], "after_colon")
     return {"day": day, "cards": passing, "weak": rest, "open": open_setups(before=day), "closed": recent_closed(15),
             "skipped": skipped, "skipped_down": down, "skipped_other": [x for x in skipped if x not in down], "universe_n": meta.get("universe_n") or 0, "summary": meta.get("summary"),
             "summary_model": meta.get("summary_model"), "regime": rlabel, "regime_score": rscore, "ran_at": meta.get("ran_at"),
@@ -1101,13 +1078,12 @@ def ladder_y(c: dict, h: float = 150) -> dict:
 def template_summary(rep: dict) -> str:
     cards = rep["cards"]
     if not cards:
-        return (f"Kendi listende bugün kalite eşiğini geçen setup yok; {rep['universe_n']} isim tarandı. "
-                + (f"Piyasa rejimi {rep['regime']}." if rep.get("regime") else ""))
+        return (_tr("Kendi listende bugün kalite eşiğini geçen setup yok; {0} isim tarandı. ", rep['universe_n'])
+                + (_tr("Piyasa rejimi {0}.", rep['regime']) if rep.get("regime") else ""))
     best = cards[0]
-    s = (f"Bugün {len(cards)} setup kalite eşiğini geçti; en güçlüsü {best['symbol']} {best['name_tr'].lower()} "
-         f"(R:R 1:{tr_num(best['rr'])}, kalite {best['quality']:.0f}).")
+    s = (_tr("Bugün {0} setup kalite eşiğini geçti; en güçlüsü {1} {2} (R:R 1:{3}, kalite {4:.0f}).", len(cards), best['symbol'], best['name_tr'].lower(), tr_num(best['rr']), best['quality']))
     if rep.get("regime"):
-        s += f" Piyasa rejimi {rep['regime']}."
+        s += _tr(" Piyasa rejimi {0}.", rep['regime'])
     return s
 
 
@@ -1122,7 +1098,7 @@ def run_daily(use_llm: bool = True) -> dict:
     rep = report(res["day"])
     rep["universe_n"] = len(res["universe"])
     first_run = db.query_one("SELECT 1 FROM setup_runs WHERE day = ?", (res["day"],)) is None
-    summary, model = template_summary(rep), "şablon"
+    summary, model = template_summary(rep), _tr("şablon")
     if use_llm and rep["cards"]:
         summary, model = llm_summary(rep, summary)
     db.execute("INSERT INTO setup_runs(day, ran_at, universe_n, skipped, summary, summary_model, wide) VALUES (?,?,?,?,?,?,?) "
@@ -1131,10 +1107,9 @@ def run_daily(use_llm: bool = True) -> dict:
                (res["day"], utcnow_iso(), len(res["universe"]), json.dumps(res["skipped"], ensure_ascii=False), summary, model,
                 json.dumps(res.get("wide"), ensure_ascii=False) if res.get("wide") else None))
     if first_run and rep["cards"] and db.get_setting("setup_alerts") != "0":  # one Telegram note per session (own list only)
-        lines = [f"🎯 <b>Günün setup'ları</b> · {tr_day(res['day'])} kapanışı"]
+        lines = [_tr("🎯 <b>Günün setup'ları</b> · {0} kapanışı", tr_day(res['day']))]
         for c in rep["cards"]:
-            lines.append(f"• <b>{c['symbol']}</b> {c['name_tr']} — giriş {tr_money(c['entry_lo'])}–{tr_money(c['entry_hi'])}, "
-                         f"stop {tr_money(c['stop'])}, H1 {tr_money(c['t1'])} · R:R 1:{tr_num(c['rr'])} · {c['strength']}")
+            lines.append(_tr("• <b>{0}</b> {1} — giriş {2}–{3}, stop {4}, H1 {5} · R:R 1:{6} · {7}", c['symbol'], c['name_tr'], tr_money(c['entry_lo']), tr_money(c['entry_hi']), tr_money(c['stop']), tr_money(c['t1']), tr_num(c['rr']), c['strength']))
         lines.append(f"🔗 {config.PUBLIC_BASE_URL}/setups")
         notifier.enqueue("\n".join(lines), kind="setups")
     return res
@@ -1147,14 +1122,13 @@ def llm_summary(rep: dict, fallback: str) -> tuple[str, str]:
                            "giris": round(c["entry_lo"], 2), "stop": round(c["stop"], 2), "hedef1": round(c["t1"], 2),
                            "uyari": c["warnings"][:1]} for c in rep["cards"]]}
     payload = json.dumps(facts, ensure_ascii=False)
-    prompt = ("Aşağıdaki günlük setup taramasını Türkçe tek cümleyle (en fazla 40 kelime) özetle ve 'Yani' ile başlayan kısa bir ikinci "
-              "cümleyle bitir. Yalnızca verilen sayıları kullan; yeni sayı uydurma; al/sat tavsiyesi verme. Sadece metni yaz.\n\n" + payload)
+    prompt = ("Aşağıdaki günlük setup taramasını Türkçe tek cümleyle (en fazla 40 kelime) özetle ve 'Yani' ile başlayan kısa bir ikinci cümleyle bitir. Yalnızca verilen sayıları kullan; yeni sayı uydurma; al/sat tavsiyesi verme. Sadece metni yaz.\n\n" + payload)
     try:
         text, model = llm.complete(prompt, timeout=120, budget="daily")
     except llm.LLMError:
-        return fallback, "şablon"
+        return fallback, _tr("şablon")
     text = " ".join(text.strip().strip('"').split())
     allowed = scorecard._numbers(payload) | {"1", "2", "20", "50", "200"}
     if scorecard._numbers(text) - allowed or not text or len(text) > 500:
-        return fallback, "şablon (model metni doğrulanamadı)"
+        return fallback, _tr("şablon (model metni doğrulanamadı)")
     return text, model

@@ -15,18 +15,19 @@ from datetime import datetime
 
 from . import config, db, market, prices
 from .util import tr_n, utcnow_iso
+from .i18n import N_, _tr, text_op
 
 log = logging.getLogger(__name__)
 
-COND_TR = {"below": "altına inerse", "above": "üstüne çıkarsa", "close_below": "altında kapanırsa",
-           "close_above": "üstünde kapanırsa", "move": "günlük hareketi %{l} aşarsa"}
+COND_TR = {"below": N_("altına inerse"), "above": N_("üstüne çıkarsa"), "close_below": N_("altında kapanırsa"),
+           "close_above": N_("üstünde kapanırsa"), "move": N_("günlük hareketi %{l} aşarsa")}
 LIVE = ("below", "above", "move")
 
 
 def label(a: dict) -> str:
     if a["cond"] == "move":
-        return f"{a['symbol']} günlük hareketi %{tr_n(a['level'], 1).removesuffix(',0')} aşarsa"
-    return f"{a['symbol']} {tr_n(a['level'], 2).removesuffix(',00')}$ {COND_TR[a['cond']]}"
+        return _tr("{0} günlük hareketi %{1} aşarsa", a['symbol'], text_op(tr_n(a['level'], 1), "nozero"))
+    return _tr("{0} {1}$ {2}", a['symbol'], text_op(tr_n(a['level'], 2), "nozero"), _tr(COND_TR[a['cond']]))
 
 
 def parse(text: str) -> dict:
@@ -34,12 +35,12 @@ def parse(text: str) -> dict:
     t = text.strip().replace(",", ".")
     m = re.match(r"^\$?([A-Za-z.\-^=]+)\s+(.*)$", t)
     if not m:
-        raise ValueError("biçim: SEMBOL SEVİYE altı|üstü  ·  SEMBOL kapanış SEVİYE altı  ·  SEMBOL %5 hareket")
+        raise ValueError(_tr("biçim: SEMBOL SEVİYE altı|üstü  ·  SEMBOL kapanış SEVİYE altı  ·  SEMBOL %5 hareket"))
     sym, rest = m.group(1).upper(), m.group(2).lower()
     close = "kapan" in rest or "close" in rest
     num = re.search(r"(\d+(?:\.\d+)?)", rest)
     if not num:
-        raise ValueError("seviye bulunamadı")
+        raise ValueError(_tr("seviye bulunamadı"))
     lvl = float(num.group(1))
     if "hareket" in rest or "move" in rest or "%" in rest and not any(w in rest for w in ("alt", "üst", "<", ">")):
         return {"symbol": sym, "cond": "move", "level": lvl}
@@ -48,13 +49,13 @@ def parse(text: str) -> dict:
     elif any(w in rest for w in ("üst", "above", ">", "çık", "geç")):
         side = "above"
     else:
-        raise ValueError("yön belirsiz: 'altı' ya da 'üstü' yaz")
+        raise ValueError(_tr("yön belirsiz: 'altı' ya da 'üstü' yaz"))
     return {"symbol": sym, "cond": ("close_" if close else "") + side, "level": lvl}
 
 
 def add(symbol: str, cond: str, level: float, *, note: str | None = None, repeat: bool = False) -> int:
     if cond not in COND_TR:
-        raise ValueError(f"bilinmeyen koşul: {cond}")
+        raise ValueError(_tr("bilinmeyen koşul: {0}", cond))
     return db.execute("INSERT INTO price_alerts(symbol, cond, level, note, repeat, created_at) VALUES (?,?,?,?,?,?)",
                       (symbol.upper(), cond, float(level), note, 1 if repeat else 0, utcnow_iso()))
 
@@ -89,8 +90,8 @@ def _fire(a: dict, value: float, when: str) -> None:
     from . import notifier
     v = f"%{tr_n(value, 1, True)}" if a["cond"] == "move" else f"{tr_n(value, 2)}$"
     icon = "🔔"
-    notifier.enqueue(f"{icon} <b>Fiyat alarmı · {a['symbol']}</b>\n{label(a)} → şu an {v} ({when})"
-                     + (f"\nNot: {a['note']}" if a["note"] else "") + f"\n🔗 {config.PUBLIC_BASE_URL}/h/{a['symbol']}", kind="price_alert")
+    notifier.enqueue(_tr("{0} <b>Fiyat alarmı · {1}</b>\n{2} → şu an {3} ({4})", icon, a['symbol'], label(a), v, when)
+                     + (_tr("\nNot: {0}", a['note']) if a["note"] else "") + f"\n🔗 {config.PUBLIC_BASE_URL}/h/{a['symbol']}", kind="price_alert")
 
 
 def check_live() -> int:
@@ -103,11 +104,11 @@ def check_live() -> int:
         v = q.get(a["symbol"]) or {}
         px, ch = v.get("price"), v.get("change_pct")
         if a["cond"] == "below" and px is not None and px < a["level"]:
-            _fire(a, px, "anlık"); n += 1
+            _fire(a, px, _tr("anlık")); n += 1
         elif a["cond"] == "above" and px is not None and px > a["level"]:
-            _fire(a, px, "anlık"); n += 1
+            _fire(a, px, _tr("anlık")); n += 1
         elif a["cond"] == "move" and ch is not None and abs(ch) >= a["level"]:
-            _fire(a, ch, "anlık"); n += 1
+            _fire(a, ch, _tr("anlık")); n += 1
     return n
 
 
@@ -122,5 +123,5 @@ def check_close() -> int:
         if a["repeat"] and a["fired_at"] and a["fired_at"][:10] >= d:
             continue
         if (a["cond"] == "close_below" and px < a["level"]) or (a["cond"] == "close_above" and px > a["level"]):
-            _fire(a, px, f"{d} kapanışı"); n += 1
+            _fire(a, px, _tr("{0} kapanışı", d)); n += 1
     return n

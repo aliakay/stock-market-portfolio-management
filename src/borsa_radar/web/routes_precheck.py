@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
+from ..i18n import _tr
 
 router = APIRouter()
 
@@ -32,7 +33,7 @@ def kontrol_page(request: Request, side: str = "buy", symbol: str = "", qty: str
     if form["symbol"]:
         bad = [name for name, v in (("adet", qty), ("tutar", amount), ("fiyat", price), ("stop", stop)) if v.strip() and _num(v) is None]
         if bad:
-            err = "Sayı okunamadı: " + ", ".join(bad)
+            err = _tr("Sayı okunamadı: ") + ", ".join(bad)
         else:
             try:
                 r = precheck.check(form["side"], form["symbol"], qty=_num(qty), amount=_num(amount), price=_num(price), stop=_num(stop))

@@ -9,6 +9,7 @@ from datetime import timedelta
 import httpx
 
 from . import config, db
+from .i18n import render
 from .util import fmt_local, iso, in_quiet_hours, parse_dt, utcnow, utcnow_iso
 
 log = logging.getLogger(__name__)
@@ -35,6 +36,7 @@ def send_telegram(text: str, *, reply_to: int | None = None) -> tuple[bool, str 
     token, chat = config.telegram_credentials()
     if not token or not chat:
         return False, "telegram credentials missing", None
+    text = render(text, "tr")   # Telegram messages stay Turkish
     body = {"chat_id": chat, "text": text[:4096], "parse_mode": "HTML", "disable_web_page_preview": True}
     if reply_to:
         body["reply_parameters"] = {"message_id": reply_to, "allow_sending_without_reply": True}

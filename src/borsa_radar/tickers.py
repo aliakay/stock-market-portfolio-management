@@ -5,6 +5,7 @@ from __future__ import annotations
 from . import db, market
 from .collectors import sec
 from .util import utcnow_iso
+from .i18n import _tr
 
 
 class TickerError(ValueError):
@@ -14,7 +15,7 @@ class TickerError(ValueError):
 def add(symbol: str, notes: str | None = None) -> dict:
     symbol = symbol.upper().strip().lstrip("$")
     if not symbol or len(symbol) > 12:
-        raise TickerError("geçersiz sembol")
+        raise TickerError(_tr("geçersiz sembol"))
     existing = db.get_ticker(symbol)
     if existing:
         if not existing["active"]:
@@ -23,7 +24,7 @@ def add(symbol: str, notes: str | None = None) -> dict:
         return {"symbol": symbol, "status": "exists", "name": existing["name"]}
     info = market.lookup(symbol)
     if not info:
-        raise TickerError(f"{symbol} Yahoo Finance'te bulunamadı")
+        raise TickerError(_tr("{0} Yahoo Finance'te bulunamadı", symbol))
     cik = sec.cik_for(symbol)
     db.execute(
         """INSERT INTO tickers(symbol, name, short_name, sector, cik, active, notes, added_at)
@@ -36,7 +37,7 @@ def add(symbol: str, notes: str | None = None) -> dict:
 def remove(symbol: str, *, purge: bool = False) -> dict:
     symbol = symbol.upper().strip().lstrip("$")
     if not db.get_ticker(symbol):
-        raise TickerError(f"{symbol} listede yok")
+        raise TickerError(_tr("{0} listede yok", symbol))
     if purge:
         db.execute("DELETE FROM tickers WHERE symbol = ?", (symbol,))
         return {"symbol": symbol, "status": "deleted"}
@@ -47,12 +48,12 @@ def remove(symbol: str, *, purge: bool = False) -> dict:
 def set_options(symbol: str, *, threshold: int | None = None, notes: str | None = None, clear_threshold: bool = False) -> dict:
     symbol = symbol.upper()
     if not db.get_ticker(symbol):
-        raise TickerError(f"{symbol} listede yok")
+        raise TickerError(_tr("{0} listede yok", symbol))
     if clear_threshold:
         db.execute("UPDATE tickers SET alert_threshold = NULL WHERE symbol = ?", (symbol,))
     elif threshold is not None:
         if not 1 <= threshold <= 5:
-            raise TickerError("eşik 1-5 arası olmalı")
+            raise TickerError(_tr("eşik 1-5 arası olmalı"))
         db.execute("UPDATE tickers SET alert_threshold = ? WHERE symbol = ?", (threshold, symbol))
     if notes is not None:
         db.execute("UPDATE tickers SET notes = ? WHERE symbol = ?", (notes, symbol))
@@ -82,7 +83,7 @@ def sync_holdings() -> list[str]:
         if p["asset"] != "stock" or db.get_ticker(p["symbol"]):
             continue  # already watched, or deliberately paused (inactive rows are left alone)
         try:
-            add(p["symbol"], notes="portföy (otomatik)")
+            add(p["symbol"], notes=_tr("portföy (otomatik)"))
             added.append(p["symbol"])
         except TickerError as exc:
             import logging

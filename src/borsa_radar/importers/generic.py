@@ -24,11 +24,12 @@ from pathlib import Path
 from .. import portfolio
 from ..util import sha
 from .revolut import _date, _money, yahoo_symbol
+from ..i18n import N_, _tr
 
 SOURCE = "csv"
 ALIASES = {
     "date": ("date", "trade date", "datetime", "time", "tarih"),
-    "type": ("type", "action", "side", "transaction type", "tür", "islem", "işlem"),
+    "type": ("type", "action", "side", "transaction type", N_("tür"), "islem", N_("işlem")),
     "symbol": ("symbol", "ticker", "sembol"),
     "qty": ("quantity", "qty", "shares", "adet"),
     "price": ("price", "price per share", "fiyat"),
@@ -69,7 +70,7 @@ def parse(text: str) -> tuple[list[dict], list[str]]:
     col = _columns(reader.fieldnames)
     missing = [k for k in ("date", "type") if not col[k]]
     if missing:
-        return [], [f"beklenen sütun yok: {', '.join(missing)} (bulunan: {', '.join(reader.fieldnames or [])}). Şablon: {TEMPLATE.strip()}"]
+        return [], [_tr("beklenen sütun yok: {0} (bulunan: {1}). Şablon: {2}", ', '.join(missing), ', '.join(reader.fieldnames or []), TEMPLATE.strip())]
     out, seen = [], {}
     for n, raw in enumerate(reader, start=2):
         get = lambda k: (raw.get(col[k]) or "").strip() if col[k] else ""  # noqa: E731
@@ -93,7 +94,7 @@ def import_text(text: str, sub, *, dry_run: bool = False) -> dict:
     target = portfolio.resolve_sub(sub)
     for r in rows:
         if not r["ts"]:
-            res["errors"].append(f"satır {r['line']}: tarih okunamadı")
+            res["errors"].append(_tr("satır {0}: tarih okunamadı", r['line']))
             continue
         res["first"] = min(res["first"] or r["ts"], r["ts"])
         res["last"] = max(res["last"] or r["ts"], r["ts"])
@@ -101,7 +102,7 @@ def import_text(text: str, sub, *, dry_run: bool = False) -> dict:
         try:
             if k in ("buy", "sell"):
                 if not r["symbol"] or not r["qty"] or r["price"] is None:
-                    res["errors"].append(f"satır {r['line']}: {r['type']} için sembol, adet ve fiyat gerekli")
+                    res["errors"].append(_tr("satır {0}: {1} için sembol, adet ve fiyat gerekli", r['line'], r['type']))
                     continue
                 sym = yahoo_symbol(r["symbol"])
                 res["symbols"].add(sym)
@@ -113,7 +114,7 @@ def import_text(text: str, sub, *, dry_run: bool = False) -> dict:
                 res["trades" if tid else "duplicates"] += 1
             elif k in ("deposit", "withdrawal", "dividend", "interest", "fee"):
                 if r["amount"] is None:
-                    res["errors"].append(f"satır {r['line']}: {r['type']} için tutar (amount) gerekli")
+                    res["errors"].append(_tr("satır {0}: {1} için tutar (amount) gerekli", r['line'], r['type']))
                     continue
                 if dry_run:
                     res["cash"] += 1
@@ -123,9 +124,9 @@ def import_text(text: str, sub, *, dry_run: bool = False) -> dict:
                                          source=SOURCE, ext_id=r["ext_id"])
                 res["cash" if cid else "duplicates"] += 1
             else:
-                res["unknown"].append(f"satır {r['line']}: {r['type'] or '(boş tür)'}")
+                res["unknown"].append(_tr("satır {0}: {1}", r['line'], r['type'] or '(boş tür)'))
         except portfolio.LedgerError as exc:
-            res["errors"].append(f"satır {r['line']}: {exc}")
+            res["errors"].append(_tr("satır {0}: {1}", r['line'], exc))
     return res
 
 

@@ -17,6 +17,7 @@ import pandas as pd
 from . import config, db, portfolio, prices, technicals
 from .collectors import kalshi, macro
 from .util import parse_dt
+from .i18n import _tr
 
 YIELDS = {"^TNX", "^IRX"}
 
@@ -36,12 +37,12 @@ def stage(px: float, ma150: float, ma150_prev: float, ma150_long: float) -> tupl
     """Weinstein-style stage from the 30-week (≈150-day) average and its 20-day slope."""
     slope = (ma150 / ma150_prev - 1) * 100
     if px > ma150 and slope > 0.5:
-        return 2, "Yükseliş"
+        return 2, _tr("Yükseliş")
     if px < ma150 and slope < -0.5:
-        return 4, "Düşüş"
+        return 4, _tr("Düşüş")
     if ma150 >= ma150_long:
-        return 3, "Tepe / dengelenme"
-    return 1, "Taban"
+        return 3, _tr("Tepe / dengelenme")
+    return 1, _tr("Taban")
 
 
 def hv_series(closes: pd.Series, n: int) -> pd.Series:
@@ -98,9 +99,8 @@ def index_cards(m, i: int) -> list[dict]:
         st, stl = stage(px, ma150, ma150p, ma150l)
         hi = max(xs[-252:])
         r = technicals.rsi(xs)
-        trend = "BOĞA" if px > s200 and s50 > s200 else "AYI" if px < s200 and s50 < s200 else "DİKKAT"
-        read = (f"{'50G ve 200G üstünde' if px > s50 and px > s200 else '50G altında, 200G üstünde' if px > s200 else '50G üstünde, 200G altında' if px > s50 else '50G ve 200G altında'}"
-                f"; 30 haftalık ortalamaya göre %{(px / ma150 - 1) * 100:+.1f}.")
+        trend = "BOĞA" if px > s200 and s50 > s200 else "AYI" if px < s200 and s50 < s200 else _tr("DİKKAT")
+        read = (_tr("{0}; 30 haftalık ortalamaya göre %{1:+.1f}.", '50G ve 200G üstünde' if px > s50 and px > s200 else '50G altında, 200G üstünde' if px > s200 else '50G üstünde, 200G altında' if px > s50 else '50G ve 200G altında', (px / ma150 - 1) * 100))
         out.append({"symbol": sym, "name": name, "price": px, "chg1": technicals.ret(xs, 1), "chg5": technicals.ret(xs, 5),
                     "chg20": technicals.ret(xs, 20), "sma50": s50, "sma200": s200, "hi52": hi, "from_hi": (px / hi - 1) * 100,
                     "rsi": r, "stage": st, "stage_label": stl, "trend": trend, "read": read,
@@ -156,13 +156,13 @@ def volatility(m, i: int) -> dict:
         if not ratio.empty:
             rv = float(ratio.iloc[-1])
             stress = {"ratio": rv, "pct": pctile(ratio), "mtum_vol": _num(mt.iloc[-1]), "spy_vol": _num(sp.iloc[-1]), "vxn_vix": vr,
-                      "level": "AŞIRI STRES" if rv > 1.9 else "Norm üstü" if rv > 1.6 else "Normal" if rv >= 1.2 else "Sakin"}
+                      "level": _tr("AŞIRI STRES") if rv > 1.9 else _tr("Norm üstü") if rv > 1.6 else "Normal" if rv >= 1.2 else "Sakin"}
     hot = sum(r["hot"] for r in rows)
-    result = (f"{len(rows)} fonun {hot}'ünde son 10 gün, son 20 günden sert." if rows else "Oynaklık doğrulanamadı.")
+    result = (_tr("{0} fonun {1}'ünde son 10 gün, son 20 günden sert.", len(rows), hot) if rows else _tr("Oynaklık doğrulanamadı."))
     spy = next((r for r in rows if r["symbol"] == "SPY"), None)
     if spy and spy.get("iv") is not None and spy["hv20"] is not None:
-        result += (" Opsiyon piyasası önümüzdeki ayı son 20 günden sakin fiyatlıyor (VIX < HV20)." if spy["iv"] < spy["hv20"]
-                   else " Opsiyon piyasası önümüzdeki ayı son 20 günden oynak fiyatlıyor (VIX > HV20).")
+        result += (_tr(" Opsiyon piyasası önümüzdeki ayı son 20 günden sakin fiyatlıyor (VIX < HV20).") if spy["iv"] < spy["hv20"]
+                   else _tr(" Opsiyon piyasası önümüzdeki ayı son 20 günden oynak fiyatlıyor (VIX > HV20)."))
     return {"rows": rows, "stress": stress, "result": result}
 
 
@@ -209,10 +209,9 @@ def build(m, i: int | None = None) -> dict:
             dist[s] = distribution_days(m.close[s].iloc[: i + 1], m.volume[s].iloc[: i + 1])
     spy = next((c for c in idx if c["symbol"] == "SPY" and not c.get("missing")), None)
     if spy:
-        result = (f"S&P 500 (SPY) {spy['price']:.2f}, günlük %{spy['chg1']:+.2f}, 200 günlük ortalamanın %{(spy['price'] / spy['sma200'] - 1) * 100:+.1f} "
-                  f"{'üstünde' if spy['price'] > spy['sma200'] else 'altında'}; {len(idx)} endeks fonunun {len(up)}'i yükseliş, {len(top)}'i tepe evresinde.")
+        result = (_tr("S&P 500 (SPY) {0:.2f}, günlük %{1:+.2f}, 200 günlük ortalamanın %{2:+.1f} {3}; {4} endeks fonunun {5}'i yükseliş, {6}'i tepe evresinde.", spy['price'], spy['chg1'], (spy['price'] / spy['sma200'] - 1) * 100, 'üstünde' if spy['price'] > spy['sma200'] else 'altında', len(idx), len(up), len(top)))
     else:
-        result = "Endeks verisi doğrulanamadı."
+        result = _tr("Endeks verisi doğrulanamadı.")
     return {"day": day, "indices": idx, "macro": macro_tiles(m, i), "vol": volatility(m, i), "dist": dist,
             "movers": movers(day), "calendar": calendar_rows(10), "fed": fed_context(),
             "opex": next_opex(date.fromisoformat(day) + timedelta(days=1)), "result": result}

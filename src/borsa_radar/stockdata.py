@@ -19,6 +19,7 @@ import yfinance as yf
 
 from . import config, db
 from .util import iso, parse_dt, utcnow, utcnow_iso
+from .i18n import _tr
 
 log = logging.getLogger(__name__)
 FMP_BASE = "https://financialmodelingprep.com/stable/"
@@ -86,9 +87,9 @@ def fmp_blocked_until() -> str | None:
 def _fmp_get(path: str, params: dict) -> object:
     key = config.secret("FMP_API_KEY")
     if not key:
-        raise RuntimeError("FMP_API_KEY yok")
+        raise RuntimeError(_tr("FMP_API_KEY yok"))
     if fmp_blocked_until():
-        raise Blocked(f"{path}: FMP beklemede (HTTP 429 sonrası)")
+        raise Blocked(_tr("{0}: FMP beklemede (HTTP 429 sonrası)", path))
     r = httpx.get(FMP_BASE + path, params=params | {"apikey": key}, timeout=25)
     if r.status_code == 429:
         db.set_cursor(FMP_BLOCK_CURSOR, iso(utcnow() + timedelta(minutes=FMP_BACKOFF_MIN)))
@@ -189,13 +190,13 @@ def option_chains(symbol: str, max_days: int = 60, max_expiries: int = 8, ttl_mi
                          "bid": _clean(r.get("bid")), "ask": _clean(r.get("ask"))} for _, r in df.iterrows()]
             out.append({"expiry": e, "calls": rows(ch.calls), "puts": rows(ch.puts)})
         return {"spot": _clean(spot), "expiries": out, "all_expiries": exps}
-    return _cached(f"yahoo:options:{symbol}:{max_days}", "Yahoo opsiyon zinciri", timedelta(minutes=ttl_minutes), fn)
+    return _cached(f"yahoo:options:{symbol}:{max_days}", _tr("Yahoo opsiyon zinciri"), timedelta(minutes=ttl_minutes), fn)
 
 
 def stamp(f: Fetched | None, label: str | None = None) -> str:
     """'FMP · 15 Kas 14:02' style provenance text."""
     if not f or not f.fetched_at:
-        return f"{label or (f.source if f else '?')} · alınamadı"
+        return _tr("{0} · alınamadı", label or (f.source if f else '?'))
     d = parse_dt(f.fetched_at).astimezone(config.LOCAL_TZ)
     s = f"{label or f.source} · {d:%d.%m %H:%M}"
     return s + " (bayat)" if f.stale else s

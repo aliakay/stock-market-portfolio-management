@@ -10,6 +10,7 @@ import httpx
 
 from .. import db
 from ..util import iso, sha, utcnow
+from ..i18n import _tr
 
 log = logging.getLogger(__name__)
 
@@ -61,7 +62,7 @@ def _short_volume_spikes(day: str) -> None:
         if row["ratio"] - avg >= SV_SPIKE and row["ratio"] >= 0.55:
             db.insert_event(
                 type="flow", source="FINRA", symbol=row["symbol"],
-                title=f"{row['symbol']}: açığa satış hacmi oranı %{row['ratio']*100:.0f} (20g ort. %{avg*100:.0f})",
+                title=_tr("{0}: açığa satış hacmi oranı %{1:.0f} (20g ort. %{2:.0f})", row['symbol'], row['ratio']*100, avg*100),
                 published_at=f"{day}T21:00:00+00:00", dedupe_key=sha("finra-sv", row["symbol"], day),
                 status="analyzed", importance=2, direction=-1,
                 extra={"ratio": row["ratio"], "avg20": avg, "short_vol": row["short_vol"], "total_vol": row["total_vol"]},
@@ -110,8 +111,7 @@ def collect_short_interest() -> int:
             if abs(chg) >= SI_ALERT_CHANGE:
                 db.insert_event(
                     type="flow", source="FINRA", symbol=t["symbol"],
-                    title=(f"{t['symbol']}: açık pozisyon (short interest) {chg:+.1f}% → "
-                           f"{(x.get('currentShortPositionQuantity') or 0)/1e6:,.1f}M hisse, kapatma süresi {x.get('daysToCoverQuantity')} gün"),
+                    title=(_tr("{0}: açık pozisyon (short interest) {1:+.1f}% → {2:,.1f}M hisse, kapatma süresi {3} gün", t['symbol'], chg, (x.get('currentShortPositionQuantity') or 0)/1e6, x.get('daysToCoverQuantity'))),
                     published_at=iso(utcnow()), dedupe_key=sha("finra-si", t["symbol"], x["settlementDate"]),
                     status="analyzed", importance=3 if abs(chg) < 30 else 4, direction=-1 if chg > 0 else 1,
                     extra={"settlement_date": x["settlementDate"], "short_qty": x.get("currentShortPositionQuantity"),
@@ -158,7 +158,7 @@ def collect_social() -> int:
                 day = utcnow().strftime("%Y-%m-%d")
                 db.insert_event(
                     type="flow", source="Reddit (ApeWisdom)", symbol=x["ticker"],
-                    title=f"{x['ticker']}: Reddit'te anılma {prev} → {mentions} (24 saatte {mentions/max(prev,1):.1f}×), sıra #{x.get('rank')}",
+                    title=_tr("{0}: Reddit'te anılma {1} → {2} (24 saatte {3:.1f}×), sıra #{4}", x['ticker'], prev, mentions, mentions/max(prev,1), x.get('rank')),
                     published_at=now, dedupe_key=sha("ape", x["ticker"], day), status="analyzed", importance=3, direction=0,
                     extra={"mentions": mentions, "mentions_24h_ago": prev, "rank": x.get("rank"), "rank_24h_ago": x.get("rank_24h_ago")},
                 )

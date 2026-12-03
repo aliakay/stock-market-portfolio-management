@@ -10,15 +10,16 @@ import httpx
 
 from .. import config, db, market
 from ..util import iso, parse_dt, sha, utcnow
+from ..i18n import N_, _tr
 
 log = logging.getLogger(__name__)
 
-ACTION_TR = {
-    "up": "not yükseltti",
-    "down": "not düşürdü",
-    "init": "takibe başladı",
-    "main": "notunu korudu",
-    "reit": "notunu teyit etti",
+ACTION_TR = {   # firm + action, and the same with the grade in parentheses: whole phrases, so they translate as one
+    "up": (N_("{0} not yükseltti"), N_("{0} not yükseltti ({1})")),
+    "down": (N_("{0} not düşürdü"), N_("{0} not düşürdü ({1})")),
+    "init": (N_("{0} takibe başladı"), N_("{0} takibe başladı ({1})")),
+    "main": (N_("{0} notunu korudu"), N_("{0} notunu korudu ({1})")),
+    "reit": (N_("{0} notunu teyit etti"), N_("{0} notunu teyit etti ({1})")),
 }
 BULLISH = {"buy", "strong buy", "outperform", "overweight", "accumulate", "positive", "market outperform",
            "sector outperform", "add", "conviction buy", "top pick", "long-term buy", "speculative buy"}
@@ -55,15 +56,16 @@ def classify(action: str, to_grade: str, pt_old: float | None, pt_new: float | N
 
 def describe(sym: str, firm: str, action: str, from_g: str, to_g: str, pt_old, pt_new, pt_chg) -> str:
     grade = f"{from_g} → {to_g}" if from_g and to_g and from_g != to_g else (to_g or from_g or "")
-    parts = [f"{firm} {ACTION_TR.get(action, action)}"]
-    if grade:
-        parts.append(f"({grade})")
+    plain, graded = ACTION_TR.get(action, (None, None))
+    if plain:
+        head = _tr(graded, firm, grade) if grade else _tr(plain, firm)
+    else:
+        head = f"{firm} {action}" + (f" ({grade})" if grade else "")
     if pt_new:
         if pt_old and pt_old != pt_new:
-            parts.append(f"· hedef {pt_old:g}$ → {pt_new:g}$ ({pt_chg:+.1f}%)")
-        else:
-            parts.append(f"· hedef {pt_new:g}$")
-    return " ".join(parts)
+            return _tr("{0} · hedef {1:g}$ → {2:g}$ ({3:+.1f}%)", head, pt_old, pt_new, pt_chg)
+        return _tr("{0} · hedef {1:g}$", head, pt_new)
+    return head
 
 
 _FMP_ACTION = {"upgrade": "up", "downgrade": "down", "initialize": "init", "initiate": "init",

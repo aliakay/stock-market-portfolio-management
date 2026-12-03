@@ -25,28 +25,29 @@ import time
 
 from . import config, db, stockdata as sd
 from .util import parse_dt, utcnow
+from .i18n import N_, _tr
 
 log = logging.getLogger(__name__)
 
-NA = "doğrulanamadı"
+NA = N_("doğrulanamadı")
 FMP_TTL = 24          # free plan: keep FMP calls rare (cache shared with the stock hub)
 YAHOO_TTL = 12
 
 # key, Turkish label, kind, format
 #   kind: "size" (not compared), "val" (lower = cheaper), "qual" (higher = better), "lev" (lower = safer)
 METRICS: list[tuple[str, str, str, str]] = [
-    ("market_cap", "Piyasa değeri", "size", "big"),
-    ("rev_growth", "Gelir büyümesi YoY (son çeyrek)", "qual", "pct"),
-    ("gross_margin", "Brüt marj (TTM)", "qual", "pct"),
-    ("op_margin", "Faaliyet marjı (TTM)", "qual", "pct"),
-    ("net_margin", "Net marj (TTM)", "qual", "pct"),
+    ("market_cap", N_("Piyasa değeri"), "size", "big"),
+    ("rev_growth", N_("Gelir büyümesi YoY (son çeyrek)"), "qual", "pct"),
+    ("gross_margin", N_("Brüt marj (TTM)"), "qual", "pct"),
+    ("op_margin", N_("Faaliyet marjı (TTM)"), "qual", "pct"),
+    ("net_margin", N_("Net marj (TTM)"), "qual", "pct"),
     ("pe_ttm", "F/K (TTM)", "val", "x"),
-    ("fwd_pe", "İleri F/K", "val", "x"),
-    ("ev_rev", "FD/Satış (EV/Revenue)", "val", "x"),
-    ("ev_ebitda", "FD/FAVÖK (EV/EBITDA)", "val", "x"),
-    ("p_fcf", "Fiyat/Serbest nakit akışı (P/FCF)", "val", "x"),
-    ("fcf_margin", "SNA marjı (TTM)", "qual", "pct"),
-    ("net_debt_ebitda", "Net borç/FAVÖK", "lev", "x"),
+    ("fwd_pe", N_("İleri F/K"), "val", "x"),
+    ("ev_rev", N_("FD/Satış (EV/Revenue)"), "val", "x"),
+    ("ev_ebitda", N_("FD/FAVÖK (EV/EBITDA)"), "val", "x"),
+    ("p_fcf", N_("Fiyat/Serbest nakit akışı (P/FCF)"), "val", "x"),
+    ("fcf_margin", N_("SNA marjı (TTM)"), "qual", "pct"),
+    ("net_debt_ebitda", N_("Net borç/FAVÖK"), "lev", "x"),
 ]
 LABELS = {k: lbl for k, lbl, _, _ in METRICS}
 KIND = {k: kind for k, _, kind, _ in METRICS}
@@ -54,11 +55,18 @@ VAL_KEYS = [k for k, _, kind, _ in METRICS if kind == "val"]
 QUAL_KEYS = [k for k, _, kind, _ in METRICS if kind == "qual"]
 
 CHEAP_AT, RICH_AT, MIN_MULTIPLES = -15.0, 15.0, 2
-RULE = (f"Kural: ilk hissenin {len(VAL_KEYS)} çarpandaki (F/K, ileri F/K, FD/Satış, FD/FAVÖK, P/FCF) akran medyanına göre "
-        f"prim/iskonto yüzdelerinin medyanı alınır; ≤ −%{abs(CHEAP_AT):.0f} → ucuz, ≥ +%{RICH_AT:.0f} → pahalı, arası → makul. "
-        f"En az {MIN_MULTIPLES} geçerli çarpan gerekir (negatif/zarar çarpanları sayılmaz); yoksa {NA}.")
-CAVEAT = ("Not: daha yüksek büyüme ve marj, daha yüksek çarpanı haklı çıkarabilir; tersine düşük çarpan, zayıf büyümenin "
-          "fiyatı da olabilir. Bu bir yatırım tavsiyesi değildir.")
+RULE_TPL = N_("Kural: ilk hissenin {n} çarpandaki (F/K, ileri F/K, FD/Satış, FD/FAVÖK, P/FCF) akran medyanına göre "
+              "prim/iskonto yüzdelerinin medyanı alınır; ≤ −%{cheap:.0f} → ucuz, ≥ +%{rich:.0f} → pahalı, arası → makul. "
+              "En az {m} geçerli çarpan gerekir (negatif/zarar çarpanları sayılmaz); yoksa {na}.")
+
+
+def rule_text() -> str:
+    return _tr(RULE_TPL, n=len(VAL_KEYS), cheap=abs(CHEAP_AT), rich=RICH_AT, m=MIN_MULTIPLES, na=NA)
+
+
+RULE = RULE_TPL.format(n=len(VAL_KEYS), cheap=abs(CHEAP_AT), rich=RICH_AT, m=MIN_MULTIPLES, na=NA)
+CAVEAT = (N_("Not: daha yüksek büyüme ve marj, daha yüksek çarpanı haklı çıkarabilir; tersine düşük çarpan, zayıf büyümenin "
+          "fiyatı da olabilir. Bu bir yatırım tavsiyesi değildir."))
 
 
 # ── pure helpers (unit tested) ────────────────────────────
@@ -119,11 +127,11 @@ def valuation_label(premiums: dict[str, float | None]) -> dict:
     used = {k: p for k, p in premiums.items() if k in VAL_KEYS and isnum(p)}
     if len(used) < MIN_MULTIPLES:
         return {"label": NA, "score": None, "used": used,
-                "why": f"yalnızca {len(used)} geçerli çarpan var (en az {MIN_MULTIPLES} gerekli)"}
+                "why": _tr("yalnızca {0} geçerli çarpan var (en az {1} gerekli)", len(used), MIN_MULTIPLES)}
     score = statistics.median(used.values())
     lab = "ucuz" if score <= CHEAP_AT else "pahalı" if score >= RICH_AT else "makul"
-    return {"label": f"{lab} (akranlara göre)", "short": lab, "score": score, "used": used,
-            "why": f"{len(used)} çarpanın akran medyanına göre prim/iskonto medyanı {signed_pct(score)}"}
+    return {"label": _tr("{0} (akranlara göre)", lab), "short": lab, "score": score, "used": used,
+            "why": _tr("{0} çarpanın akran medyanına göre prim/iskonto medyanı {1}", len(used), signed_pct(score))}
 
 
 def quality_note(label_short: str | None, qual_prem: dict[str, float | None]) -> str | None:
@@ -133,15 +141,14 @@ def quality_note(label_short: str | None, qual_prem: dict[str, float | None]) ->
         return None
     better = sum(1 for p in xs if p > 0)
     if label_short == "pahalı" and better * 2 > len(xs):
-        return (f"Prim kısmen açıklanabilir: {len(xs)} kalite ölçüsünün {better} tanesinde (büyüme/marj) akran medyanının üzerinde.")
+        return (_tr("Prim kısmen açıklanabilir: {0} kalite ölçüsünün {1} tanesinde (büyüme/marj) akran medyanının üzerinde.", len(xs), better))
     if label_short == "pahalı":
-        return f"Dikkat: prim var ama {len(xs)} kalite ölçüsünün yalnızca {better} tanesinde akranların üzerinde."
+        return _tr("Dikkat: prim var ama {0} kalite ölçüsünün yalnızca {1} tanesinde akranların üzerinde.", len(xs), better)
     if label_short == "ucuz" and better * 2 < len(xs):
-        return (f"İskonto zayıf büyüme/marjı yansıtıyor olabilir (değer tuzağı riski): {len(xs)} kalite ölçüsünün "
-                f"yalnızca {better} tanesinde akranların üzerinde.")
+        return (_tr("İskonto zayıf büyüme/marjı yansıtıyor olabilir (değer tuzağı riski): {0} kalite ölçüsünün yalnızca {1} tanesinde akranların üzerinde.", len(xs), better))
     if label_short == "ucuz":
-        return f"Kalite ölçülerinin {better}/{len(xs)} tanesinde akranların üzerinde olmasına rağmen iskontolu."
-    return f"Kalite ölçülerinin {better}/{len(xs)} tanesinde akran medyanının üzerinde."
+        return _tr("Kalite ölçülerinin {0}/{1} tanesinde akranların üzerinde olmasına rağmen iskontolu.", better, len(xs))
+    return _tr("Kalite ölçülerinin {0}/{1} tanesinde akran medyanının üzerinde.", better, len(xs))
 
 
 def analyze(table: dict[str, dict[str, dict]]) -> dict:
@@ -173,9 +180,8 @@ def analyze(table: dict[str, dict[str, dict]]) -> dict:
             for s in syms}
     g_med = median(gape[p] for p in peers)
     out["growth_adjusted_pe"] = {"by_symbol": gape, "peer_median": g_med, "target_premium_pct": premium(gape[target], g_med),
-                                 "rule": "Büyümeye göre düzeltilmiş F/K = ileri F/K ÷ gelir büyümesi (yüzde puan, son çeyrek YoY). "
-                                         "Düşük = büyümesine göre daha ucuz. Negatif büyüme/F/K'da hesaplanmaz."}
-    out["rule"], out["caveat"] = RULE, CAVEAT
+                                 "rule": _tr("Büyümeye göre düzeltilmiş F/K = ileri F/K ÷ gelir büyümesi (yüzde puan, son çeyrek YoY). Düşük = büyümesine göre daha ucuz. Negatif büyüme/F/K'da hesaplanmaz.")}
+    out["rule"], out["caveat"] = rule_text(), _tr(CAVEAT)
     return out
 
 
@@ -230,7 +236,7 @@ def _fmp(path: str, ttl: float = FMP_TTL, one: bool = False, **params) -> sd.Fet
         row = db.query_one("SELECT fetched_at, body FROM api_cache WHERE key = ?", (key,))
         data = db.loads(row["body"]) if row else None
         stale = bool(row) and (utcnow() - parse_dt(row["fetched_at"])).total_seconds() > ttl * 3600
-        f = sd.Fetched(data, row["fetched_at"] if row else None, "FMP", stale, None if row else "FMP 429 (istek sınırı)")
+        f = sd.Fetched(data, row["fetched_at"] if row else None, "FMP", stale, None if row else _tr("FMP 429 (istek sınırı)"))
     else:
         f = sd.fmp(path, ttl, **params)
         if f.error and "429" in f.error:
@@ -245,12 +251,12 @@ def _src(f: sd.Fetched | None, label: str) -> str:
     if f is None:
         return f"{label}: {NA}"
     if not f.fetched_at:
-        return f"{label}: alınamadı" + (f" ({f.error})" if f.error else "")
+        return _tr("{0}: alınamadı", label) + (f" ({f.error})" if f.error else "")
     s = f"{label} · {_day(f)}"
     if f.stale:
         s += " (bayat)"
     if not f:
-        s += " — boş / plana dahil değil"
+        s += _tr(" — boş / plana dahil değil")
     return s
 
 
@@ -268,7 +274,7 @@ def metrics(symbol: str) -> dict:
     mcap_fmp = k.get("marketCap") or p.get("marketCap")
     c["market_cap"] = cell(mcap_fmp, km if k.get("marketCap") else prof, "FMP key-metrics-ttm" if k.get("marketCap") else "FMP profile") \
         if isnum(mcap_fmp) else cell(yi.get("marketCap"), yinfo, "Yahoo info")
-    c["rev_growth"] = cell(_fmp_rev_growth(incq.data), incq, "FMP income-statement (çeyrek)")
+    c["rev_growth"] = cell(_fmp_rev_growth(incq.data), incq, _tr("FMP income-statement (çeyrek)"))
     for key, fk in (("gross_margin", "grossProfitMarginTTM"), ("op_margin", "operatingProfitMarginTTM"), ("net_margin", "netProfitMarginTTM")):
         v = r.get(fk)
         c[key] = cell(v * 100 if isnum(v) else None, rat, "FMP ratios-ttm")
@@ -279,7 +285,7 @@ def metrics(symbol: str) -> dict:
     c["ev_ebitda"] = cell(k.get("evToEBITDATTM"), km, "FMP key-metrics-ttm")
     c["p_fcf"] = cell(r.get("priceToFreeCashFlowRatioTTM") or None, rat, "FMP ratios-ttm")
     fm = ratio(r.get("freeCashFlowPerShareTTM"), r.get("revenuePerShareTTM"))
-    c["fcf_margin"] = cell(fm * 100 if fm is not None else None, rat, "FMP ratios-ttm (SNA/hisse ÷ gelir/hisse)")
+    c["fcf_margin"] = cell(fm * 100 if fm is not None else None, rat, _tr("FMP ratios-ttm (SNA/hisse ÷ gelir/hisse)"))
     c["net_debt_ebitda"] = cell(k.get("netDebtToEBITDATTM"), km, "FMP key-metrics-ttm")
 
     if any(c[m]["value"] is None for m in LABELS if m != "fwd_pe"):
@@ -311,32 +317,32 @@ def _yahoo_fill(sym: str, c: dict) -> None:
     net_debt = debt - cash if isnum(debt) and isnum(cash) else None
     mcap = c["market_cap"]["value"]
     ev = mcap + net_debt if isnum(mcap) and isnum(net_debt) else None
-    L = "Yahoo çeyreklik tablolar (son 4Ç)"
-    c["_yahoo_used"] = [(inc, "Yahoo gelir tablosu"), (cf, "Yahoo nakit akışı"), (bal, "Yahoo bilanço")]
+    L = _tr("Yahoo çeyreklik tablolar (son 4Ç)")
+    c["_yahoo_used"] = [(inc, _tr("Yahoo gelir tablosu")), (cf, _tr("Yahoo nakit akışı")), (bal, _tr("Yahoo bilanço"))]
 
     def fill(key, value, f, label=L):
         if c[key]["value"] is None and isnum(value):
             c[key] = cell(value, f, label)
 
-    fill("rev_growth", growth_pct(rev_s[0], rev_s[4]) if len(rev_s) >= 5 else None, inc, "Yahoo çeyreklik gelir (YoY)")
+    fill("rev_growth", growth_pct(rev_s[0], rev_s[4]) if len(rev_s) >= 5 else None, inc, _tr("Yahoo çeyreklik gelir (YoY)"))
     for key, v in (("gross_margin", gp), ("op_margin", op), ("net_margin", ni)):
         fill(key, ratio(v, rev) * 100 if ratio(v, rev) is not None else None, inc)
-    fill("pe_ttm", ratio(mcap, ni), inc, "Yahoo (piyasa değeri ÷ son 4Ç net kâr)")
-    fill("ev_rev", ratio(ev, rev), bal, "Yahoo (FD = piyasa değeri + borç − nakit; son 4Ç)")
-    fill("ev_ebitda", ratio(ev, ebitda), bal, "Yahoo (FD ÷ son 4Ç FAVÖK)")
-    fill("p_fcf", ratio(mcap, fcf), cf, "Yahoo (piyasa değeri ÷ son 4Ç SNA)")
+    fill("pe_ttm", ratio(mcap, ni), inc, _tr("Yahoo (piyasa değeri ÷ son 4Ç net kâr)"))
+    fill("ev_rev", ratio(ev, rev), bal, _tr("Yahoo (FD = piyasa değeri + borç − nakit; son 4Ç)"))
+    fill("ev_ebitda", ratio(ev, ebitda), bal, _tr("Yahoo (FD ÷ son 4Ç FAVÖK)"))
+    fill("p_fcf", ratio(mcap, fcf), cf, _tr("Yahoo (piyasa değeri ÷ son 4Ç SNA)"))
     fill("fcf_margin", ratio(fcf, rev) * 100 if ratio(fcf, rev) is not None else None, cf)
-    fill("net_debt_ebitda", ratio(net_debt, ebitda) if isnum(ebitda) and ebitda > 0 else None, bal, "Yahoo (net borç ÷ son 4Ç FAVÖK)")
+    fill("net_debt_ebitda", ratio(net_debt, ebitda) if isnum(ebitda) and ebitda > 0 else None, bal, _tr("Yahoo (net borç ÷ son 4Ç FAVÖK)"))
 
 
 def _flag_meaningless(c: dict) -> None:
     for key in VAL_KEYS:
         v = c[key]["value"]
         if isnum(v) and v <= 0:
-            c[key]["note"] = "anlamsız (negatif kazanç/FAVÖK/SNA) — medyana katılmaz"
+            c[key]["note"] = _tr("anlamsız (negatif kazanç/FAVÖK/SNA) — medyana katılmaz")
     ev_ebitda = c["ev_ebitda"]["value"]
     if isnum(ev_ebitda) and ev_ebitda < 0 and c["net_debt_ebitda"]["value"] is not None:
-        c["net_debt_ebitda"]["note"] = "FAVÖK negatif — oran anlamsız"
+        c["net_debt_ebitda"]["note"] = _tr("FAVÖK negatif — oran anlamsız")
         c["net_debt_ebitda"]["value_raw"] = c["net_debt_ebitda"]["value"]
         c["net_debt_ebitda"]["value"] = None
 
@@ -344,7 +350,7 @@ def _flag_meaningless(c: dict) -> None:
 def compare(symbols: list[str]) -> dict:
     syms = list(dict.fromkeys(s.upper() for s in symbols))
     if len(syms) < 2:
-        raise ValueError("en az iki sembol gerekli (ilk sembol hedef, diğerleri akran)")
+        raise ValueError(_tr("en az iki sembol gerekli (ilk sembol hedef, diğerleri akran)"))
     rows = {s: metrics(s) for s in syms}   # sequential: the FMP free plan answers bursts with 429
     res = analyze({s: rows[s]["cells"] for s in syms})
     res["symbols"] = {s: {k: v for k, v in rows[s].items() if k != "cells"} for s in syms}
@@ -353,8 +359,8 @@ def compare(symbols: list[str]) -> dict:
     origin = {s: {("Yahoo" if (cl["source"] or "").startswith("Yahoo") else "FMP") for k, cl in rows[s]["cells"].items()
                   if cl["value"] is not None and k != "fwd_pe"} for s in syms}
     if len(set().union(*origin.values())) > 1:
-        res["source_note"] = ("Kaynaklar karışık: " + ", ".join(f"{s} {'+'.join(sorted(o)) or '—'}" for s, o in origin.items())
-                              + ". FMP TTM oranları ile Yahoo son-4-çeyrek hesapları tanım ve tarih olarak küçük farklar gösterebilir.")
+        res["source_note"] = (_tr("Kaynaklar karışık: ") + ", ".join(f"{s} {'+'.join(sorted(o)) or '—'}" for s, o in origin.items())
+                              + _tr(". FMP TTM oranları ile Yahoo son-4-çeyrek hesapları tanım ve tarih olarak küçük farklar gösterebilir."))
     res["url"] = f"{config.PUBLIC_BASE_URL}/h/{syms[0]}"
     return res
 
@@ -418,9 +424,9 @@ def universe_matches(industry: str | None, sector: str | None, exclude: str, uni
             continue
         pr = profiles.get(s) or {}
         if industry and pr.get("industry") == industry:
-            out.append({"symbol": s, "name": pr.get("name"), "why": f"aynı endüstri: {industry}", "strength": 2})
+            out.append({"symbol": s, "name": pr.get("name"), "why": _tr("aynı endüstri: {0}", industry), "strength": 2})
         elif sector and pr.get("sector") == sector:
-            out.append({"symbol": s, "name": pr.get("name"), "why": f"aynı sektör (daha zayıf eşleşme): {sector}", "strength": 1})
+            out.append({"symbol": s, "name": pr.get("name"), "why": _tr("aynı sektör (daha zayıf eşleşme): {0}", sector), "strength": 1})
     out.sort(key=lambda r: -r["strength"])
     return out
 
@@ -449,19 +455,19 @@ def suggest(symbol: str, limit: int = 8) -> dict:
     strong = [r for r in in_uni if r["strength"] == 2]
     if not peers and strong:
         peers = [{k: v for k, v in r.items() if k != "strength"} for r in strong]
-        source = "radar evreni (portföy + izleme + setup havuzu), önbellekteki profiller: aynı endüstri"
+        source = _tr("radar evreni (portföy + izleme + setup havuzu), önbellekteki profiller: aynı endüstri")
     elif not peers:
-        tried.append("radar evreninde aynı endüstri yok (profili önbellekte olmayan semboller eşleşmez)")
+        tried.append(_tr("radar evreninde aynı endüstri yok (profili önbellekte olmayan semboller eşleşmez)"))
     if not peers:
         group, members = static_peers(sym)
         if members:
-            peers = [{"symbol": m, "name": None, "why": f"sabit liste: {group}"} for m in members]
-            source = f"sabit liste ({group})"
+            peers = [{"symbol": m, "name": None, "why": _tr("sabit liste: {0}", group)} for m in members]
+            source = _tr("sabit liste ({0})", group)
         else:
-            tried.append("sabit listede yok")
+            tried.append(_tr("sabit listede yok"))
     if not peers and in_uni:   # last resort: same sector only
         peers = [{k: v for k, v in r.items() if k != "strength"} for r in in_uni]
-        source = "radar evreni: yalnızca aynı sektör (zayıf eşleşme)"
+        source = _tr("radar evreni: yalnızca aynı sektör (zayıf eşleşme)")
     peers = peers[:limit]
     pick = [p["symbol"] for p in peers[:4]]
     return {"symbol": sym, "name": me.get("name"), "industry": me.get("industry"), "sector": me.get("sector"),

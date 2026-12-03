@@ -8,6 +8,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
+from ..i18n import _tr, tr_now
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -61,4 +62,4 @@ def strateji_run():
             finally:
                 _running.clear()
         threading.Thread(target=job, daemon=True).start()
-    return RedirectResponse("/setups/strateji?msg=" + quote("Sinyal taraması başladı; sayfa kendini yenileyecek."), status_code=303)
+    return RedirectResponse("/setups/strateji?msg=" + quote(tr_now("Sinyal taraması başladı; sayfa kendini yenileyecek.")), status_code=303)

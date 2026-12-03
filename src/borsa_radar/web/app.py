@@ -9,6 +9,7 @@ import re
 import threading
 from contextlib import asynccontextmanager
 from datetime import timedelta
+from http.cookies import CookieError, SimpleCookie
 from pathlib import Path
 
 from datetime import datetime
@@ -21,8 +22,9 @@ from fastapi.templating import Jinja2Templates
 
 from .. import analyzer, config, db, digest, hub, llm, market, market_report, notifier, pipeline, portfolio, prices, regime, scorecard, setups, technicals, tickers, research
 from ..collectors import macro, kalshi, xbrl, positioning
-from .. import importers
+from .. import importers, i18n
 from .. import alerts as _alerts, thesis as _thesis
+from ..i18n import N_, _tr, tr_now
 from ..util import ago, fmt_local, install_log_redaction, iso, us_market_open, utcnow
 
 log = logging.getLogger(__name__)
@@ -47,18 +49,59 @@ async def lifespan(app: FastAPI):
         _scheduler.shutdown(wait=False)
 
 
-app = FastAPI(title="Borsa Radar", lifespan=lifespan)
+class LangMiddleware:
+    """The `lang` cookie picks the viewer language; the request code builds text deferred (see i18n)."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        code = None
+        for name, value in scope.get("headers") or []:
+            if name == b"cookie":
+                jar = SimpleCookie()
+                try:
+                    jar.load(value.decode("latin-1"))
+                except CookieError:
+                    continue
+                if i18n.COOKIE in jar:
+                    code = jar[i18n.COOKIE].value
+        # The handler builds text deferred (so whatever it computes and stores is language-neutral);
+        # pages, JSON and messages are rendered in the viewer's language.
+        token, viewer = i18n.set_lang(i18n.DEFER), i18n.set_viewer(code)
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            i18n.reset_viewer(viewer)
+            i18n.reset_lang(token)
+
+
+class I18nJSONResponse(JSONResponse):
+    """JSON API: stored text carries deferred markers; send it in the caller's language (cookie, default Turkish)."""
+
+    def render(self, content) -> bytes:
+        return super().render(i18n.render_deep(content))
+
+
+app = FastAPI(title="Borsa Radar", lifespan=lifespan, default_response_class=I18nJSONResponse)
+app.add_middleware(LangMiddleware)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")
 
 DIR = {1: ("🟢", "pos"), 0: ("⚪", "neu"), -1: ("🔴", "neg"), None: ("·", "neu")}
-TYPE_TR = {"news": "Haber", "rating": "Analist", "filing": "SEC", "macro": "Makro", "data": "Veri", "reg": "Düzenleme", "contract": "Devlet", "flow": "Pozisyon"}
+TYPE_TR = {"news": N_("Haber"), "rating": N_("Analist"), "filing": "SEC", "macro": N_("Makro"), "data": N_("Veri"), "reg": N_("Düzenleme"), "contract": N_("Devlet"), "flow": N_("Pozisyon")}
+templates.env.finalize = i18n.show   # stored text carries deferred markers / known labels: show them in the viewer's language
+templates.env.globals.update(_=i18n.html_tr, ui_lang=i18n.get_lang, ui_langs=i18n.LANGS,
+                             pc=lambda v, digits=2: i18n.fmt_pct(v, digits, sign=False), pcs=i18n.pct_text)
 templates.env.filters.update(
     local=fmt_local,
     ago=ago,
     dir_icon=lambda d: DIR.get(d, DIR[None])[0],
     dir_cls=lambda d: DIR.get(d, DIR[None])[1],
-    type_tr=lambda t: TYPE_TR.get(t, t),
+    type_tr=lambda t: _tr(TYPE_TR[t]) if t in TYPE_TR else t,
+    tr=lambda s: i18n.show(s),
     loads=db.loads,
     pct=lambda v: "—" if v is None else f"{v:+.2f}%",
     money=lambda v: "—" if v is None else f"{v:,.2f}",
@@ -68,24 +111,34 @@ templates.env.filters.update(
     sgn=lambda v: "neu" if not isinstance(v, (int, float)) or abs(v) < 1e-9 else ("pos" if v > 0 else "neg"),
     qty=lambda v: "—" if v is None else (f"{v:,.0f}" if abs(v - round(v)) < 1e-6 else f"{v:,.4f}".rstrip("0").rstrip(".")),
     nyday=portfolio.ny_day,
-    trdate=lambda d: "" if not d else f"{int(d[8:10])} {['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas','Ara'][int(d[5:7]) - 1]} {d[:4]}",
+    trdate=lambda d: "" if not d else f"{int(d[8:10])} {i18n.month_abbr(int(d[5:7]))} {d[:4]}",
 )
 templates.env.globals.update(market_open=us_market_open, base_url=config.PUBLIC_BASE_URL, tn=hub.num, tp=hub.pct, big=hub.big)
 templates.env.globals.update(climate_label=regime.climate_label, weather_label=regime.weather_label, regime_badge=market_report.badge)
-templates.env.filters["trnum"] = lambda t: re.sub(r"(?<=\d)\.(?=\d)", ",", t or "")
+templates.env.filters["trnum"] = i18n.dec   # 1.5 -> 1,5 in Turkish; unchanged in English
+
+
+@app.get("/lang/{code}")
+def set_language(code: str, next: str = "/"):
+    """The TR | EN switch in the top bar: remember the choice in a cookie and go back to the page."""
+    if not next.startswith("/") or next.startswith("//") or "\\" in next:
+        next = "/"
+    resp = RedirectResponse(next, status_code=303)
+    resp.set_cookie(i18n.COOKIE, i18n.normalize(code), max_age=5 * 365 * 86400, samesite="lax", httponly=True)
+    return resp
 
 
 # One site: top-level sections, each with its own sub-tabs.
 NAV = [
-    ("Bugün", "/", [("Bugün", "/"), ("Karar", "/karar")]),
-    ("Portföy", "/portfolio", [("Özet", "/portfolio"), ("Risk", "/portfolio/risk"), ("Tez defteri", "/tez"), ("İşlemler", "/portfolio/trades"),
-                              ("Kapanan pozisyonlar", "/portfolio/closed"), ("Davranış", "/portfolio/davranis"),
-                              ("İşlem öncesi kontrol", "/portfolio/kontrol"), ("Vergi", "/portfolio/vergi")]),
-    ("Piyasa", "/piyasa", [("Rejim & Nabız", "/piyasa"), ("Makro gelişmeler", "/macro"), ("Takvim", "/calendar")]),
-    ("Hisseler", "/tickers", [("Hisselerim", "/tickers"), ("Bilançolar", "/bilancolar"), ("Fiyat alarmları", "/alarmlar"), ("Fikir listesi", "/fikirler"), ("Tarayıcı", "/tarayici")]),
-    ("Setup", "/setups", [("Günün setup'ları", "/setups"), ("Strateji laboratuvarı", "/setups/strateji")]),
-    ("Akış", "/akis", [("Tüm gelişmeler", "/akis"), ("Günlük özetler", "/digests")]),
-    ("Ayarlar", "/settings", [("Ayarlar", "/settings")]),
+    (N_("Bugün"), "/", [(N_("Bugün"), "/"), (N_("Karar"), "/karar")]),
+    (N_("Portföy"), "/portfolio", [(N_("Özet"), "/portfolio"), ("Risk", "/portfolio/risk"), (N_("Tez defteri"), "/tez"), (N_("İşlemler"), "/portfolio/trades"),
+                              (N_("Kapanan pozisyonlar"), "/portfolio/closed"), (N_("Davranış"), "/portfolio/davranis"),
+                              (N_("İşlem öncesi kontrol"), "/portfolio/kontrol"), (N_("Vergi"), "/portfolio/vergi")]),
+    (N_("Piyasa"), "/piyasa", [(N_("Rejim & Nabız"), "/piyasa"), (N_("Makro gelişmeler"), "/macro"), (N_("Takvim"), "/calendar")]),
+    ("Hisseler", "/tickers", [("Hisselerim", "/tickers"), (N_("Bilançolar"), "/bilancolar"), (N_("Fiyat alarmları"), "/alarmlar"), (N_("Fikir listesi"), "/fikirler"), (N_("Tarayıcı"), "/tarayici")]),
+    ("Setup", "/setups", [(N_("Günün setup'ları"), "/setups"), (N_("Strateji laboratuvarı"), "/setups/strateji")]),
+    (N_("Akış"), "/akis", [(N_("Tüm gelişmeler"), "/akis"), (N_("Günlük özetler"), "/digests")]),
+    (N_("Ayarlar"), "/settings", [(N_("Ayarlar"), "/settings")]),
 ]
 
 
@@ -93,8 +146,8 @@ def _nav_state(path: str) -> tuple[str, list[tuple[str, str]], str]:
     """(active top section, its sub-tabs, active sub-tab href) for the current path."""
     if path.startswith(("/h/", "/s/")):
         sym = path.split("/")[2].upper()
-        subs = [("Hisselerim", "/tickers"), (f"{sym} · Merkez", f"/h/{sym}"), (f"{sym} · Karne", f"/h/{sym}/karne"),
-                (f"{sym} · Bilanço", f"/h/{sym}/bilanco")]
+        subs = [("Hisselerim", "/tickers"), (_tr("{0} · Merkez", sym), f"/h/{sym}"), (_tr("{0} · Karne", sym), f"/h/{sym}/karne"),
+                (_tr("{0} · Bilanço", sym), f"/h/{sym}/bilanco")]
         return "Hisseler", subs, path.rstrip("/")
     if path.startswith("/e/"):
         return "Akış", NAV[5][2], "/akis"
@@ -347,27 +400,27 @@ def tickers_threshold(symbol: str, threshold: str = Form("")):
 
 
 SETTING_LABELS = {
-    "quiet_start": "Sessiz saat başlangıcı (HH:MM)",
-    "quiet_end": "Sessiz saat bitişi (HH:MM)",
-    "digest_morning": "Sabah özeti (HH:MM)",
-    "digest_evening": "Akşam özeti (HH:MM)",
-    "threshold_stock": "Hisse haberi anlık bildirim eşiği (1-5; yalnız izlenen, portföyde olmayan hisselerde +1)",
-    "threshold_macro": "Makro bildirim eşiği (1-5)",
-    "rating_pt_change_pct": "Hedef fiyat değişimi 'önemli' sayılsın (%)",
-    "rate_limit_per_10min": "10 dakikada en fazla mesaj",
-    "telegram_enabled": "Telegram bildirimleri (1/0)",
-    "llm_provider": "LLM sağlayıcı", "llm_model": "LLM model",
-    "llm_fallback_provider": "Yedek sağlayıcı", "llm_fallback_model": "Yedek model",
-    "llm_daily_cap": "Günlük LLM çağrı limiti",
-    "watch_holdings": "Portföydeki hisseleri otomatik izle (1/0)",
-    "thesis_alerts": "Tez kuralı tetiklenince Telegram (1/0)",
-    "price_alerts": "Fiyat alarmı Telegram bildirimi (1/0)",
-    "weekly_digest": "Pazar 18:00 'Haftaya bakış' özeti (1/0)",
-    "risk_per_trade_pct": "İşlem öncesi kontrol: işlem başına risk (% portföy)",
-    "max_position_pct": "İşlem öncesi kontrol: tek pozisyon üst sınırı (%)",
-    "setup_extra": "Setup tarama havuzu (portföy + izleme listesine ek, boşlukla ayır)",
-    "setup_wide": "Setup keşif evreni: sp500 sp400 sp600 (boşlukla ayır; boş = kapalı)",
-    "setup_alerts": "Setup Telegram özeti (1 açık / 0 kapalı)",
+    "quiet_start": N_("Sessiz saat başlangıcı (HH:MM)"),
+    "quiet_end": N_("Sessiz saat bitişi (HH:MM)"),
+    "digest_morning": N_("Sabah özeti (HH:MM)"),
+    "digest_evening": N_("Akşam özeti (HH:MM)"),
+    "threshold_stock": N_("Hisse haberi anlık bildirim eşiği (1-5; yalnız izlenen, portföyde olmayan hisselerde +1)"),
+    "threshold_macro": N_("Makro bildirim eşiği (1-5)"),
+    "rating_pt_change_pct": N_("Hedef fiyat değişimi 'önemli' sayılsın (%)"),
+    "rate_limit_per_10min": N_("10 dakikada en fazla mesaj"),
+    "telegram_enabled": N_("Telegram bildirimleri (1/0)"),
+    "llm_provider": N_("LLM sağlayıcı"), "llm_model": N_("LLM model"),
+    "llm_fallback_provider": N_("Yedek sağlayıcı"), "llm_fallback_model": N_("Yedek model"),
+    "llm_daily_cap": N_("Günlük LLM çağrı limiti"),
+    "watch_holdings": N_("Portföydeki hisseleri otomatik izle (1/0)"),
+    "thesis_alerts": N_("Tez kuralı tetiklenince Telegram (1/0)"),
+    "price_alerts": N_("Fiyat alarmı Telegram bildirimi (1/0)"),
+    "weekly_digest": N_("Pazar 18:00 'Haftaya bakış' özeti (1/0)"),
+    "risk_per_trade_pct": N_("İşlem öncesi kontrol: işlem başına risk (% portföy)"),
+    "max_position_pct": N_("İşlem öncesi kontrol: tek pozisyon üst sınırı (%)"),
+    "setup_extra": N_("Setup tarama havuzu (portföy + izleme listesine ek, boşlukla ayır)"),
+    "setup_wide": N_("Setup keşif evreni: sp500 sp400 sp600 (boşlukla ayır; boş = kapalı)"),
+    "setup_alerts": N_("Setup Telegram özeti (1 açık / 0 kapalı)"),
 }
 
 
@@ -391,7 +444,7 @@ async def settings_save(request: Request):
 
 @app.post("/settings/test-telegram")
 def settings_test_telegram():
-    ok = notifier.send_now("✅ <b>Borsa Radar</b> test mesajı.")
+    ok = notifier.send_now(_tr("✅ <b>Borsa Radar</b> test mesajı."))
     return RedirectResponse(f"/settings?saved={'2' if ok else '3'}", status_code=303)
 
 
@@ -427,7 +480,7 @@ def _refresh_async(symbols: list[str] | None = None) -> None:
 
 def _back(path: str, msg: str = "", err: str = "") -> RedirectResponse:
     sep = "&" if "?" in path else "?"
-    return RedirectResponse(f"{path}{sep}msg={quote(msg)}&err={quote(err)}", status_code=303)
+    return RedirectResponse(f"{path}{sep}msg={quote(i18n.render(msg))}&err={quote(i18n.render(err))}", status_code=303)
 
 
 @app.get("/portfolio", response_class=HTMLResponse)
@@ -453,7 +506,7 @@ def api_portfolio_chart(range: str = "ytd", sub: int = 0):
 @app.post("/portfolio/refresh")
 def portfolio_refresh():
     _refresh_async()
-    return _back("/portfolio", "Fiyatlar arka planda güncelleniyor; birkaç saniye sonra sayfayı yenile.")
+    return _back("/portfolio", _tr("Fiyatlar arka planda güncelleniyor; birkaç saniye sonra sayfayı yenile."))
 
 
 @app.get("/portfolio/trades", response_class=HTMLResponse)
@@ -479,7 +532,7 @@ def trades_add(side: str = Form(...), symbol: str = Form(...), qty: float = Form
     except (portfolio.LedgerError, ValueError) as exc:
         return _back("/portfolio/trades", err=str(exc))
     _refresh_async([symbol.upper(), *portfolio.price_symbols()])
-    return _back("/portfolio/trades", f"İşlem #{tid} eklendi.")
+    return _back("/portfolio/trades", _tr("İşlem #{0} eklendi.", tid))
 
 
 @app.post("/portfolio/trades/{trade_id}/edit")
@@ -488,13 +541,13 @@ def trades_edit(trade_id: int, sub: str = Form(""), note: str = Form("")):
         portfolio.update_trade(trade_id, sub=sub or None, note=note)
     except portfolio.LedgerError as exc:
         return _back("/portfolio/trades", err=str(exc))
-    return _back("/portfolio/trades", f"İşlem #{trade_id} güncellendi.")
+    return _back("/portfolio/trades", _tr("İşlem #{0} güncellendi.", trade_id))
 
 
 @app.post("/portfolio/trades/{trade_id}/delete")
 def trades_delete(trade_id: int):
     portfolio.delete_trade(trade_id)
-    return _back("/portfolio/trades", f"İşlem #{trade_id} silindi.")
+    return _back("/portfolio/trades", _tr("İşlem #{0} silindi.", trade_id))
 
 
 @app.post("/portfolio/trades/move")
@@ -503,7 +556,7 @@ def trades_move(symbol: str = Form(...), sub: str = Form(...)):
         n = portfolio.move_symbol(symbol, sub)
     except portfolio.LedgerError as exc:
         return _back("/portfolio/trades", err=str(exc))
-    return _back("/portfolio/trades", f"{symbol.upper()}: {n} işlem taşındı.")
+    return _back("/portfolio/trades", _tr("{0}: {1} işlem taşındı.", symbol.upper(), n))
 
 
 @app.post("/portfolio/cash/add")
@@ -516,13 +569,13 @@ def cash_add(kind: str = Form(...), amount: float = Form(...), sub: str = Form(.
             portfolio.add_cash(kind=kind, amount=amount, sub=sub, ts=_local_ts(when), note=note, currency=currency or "USD")
     except (portfolio.LedgerError, ValueError) as exc:
         return _back("/portfolio/trades", err=str(exc))
-    return _back("/portfolio/trades", "Nakit hareketi kaydedildi.")
+    return _back("/portfolio/trades", _tr("Nakit hareketi kaydedildi."))
 
 
 @app.post("/portfolio/cash/{cash_id}/delete")
 def cash_delete(cash_id: int):
     portfolio.delete_cash(cash_id)
-    return _back("/portfolio/trades", "Nakit hareketi silindi.")
+    return _back("/portfolio/trades", _tr("Nakit hareketi silindi."))
 
 
 @app.post("/portfolio/import", response_class=HTMLResponse)
@@ -565,7 +618,7 @@ def subs_edit(sub_id: int, name: str = Form(...), color: str = Form("")):
         portfolio.update_sub(sub_id, name=name, color=color or None)
     except portfolio.LedgerError as exc:
         return _back("/portfolio/trades", err=str(exc))
-    return _back("/portfolio/trades", "Alt portföy güncellendi.")
+    return _back("/portfolio/trades", _tr("Alt portföy güncellendi."))
 
 
 # ── thesis notebook ──────────────────────────────────────
@@ -605,7 +658,7 @@ def tez_rule(tid: int, rule: str = Form(...)):
         thesis.add_rule(tid, k, p, n)
         thesis.check(tid)
     except ValueError as exc:
-        return RedirectResponse(f"/tez?err={quote('Kural anlaşılamadı: ' + str(exc))}#t{tid}", status_code=303)
+        return RedirectResponse(f"/tez?err={quote(tr_now('Kural anlaşılamadı: {0}', str(exc)))}#t{tid}", status_code=303)
     return RedirectResponse(f"/tez#t{tid}", status_code=303)
 
 
@@ -736,7 +789,7 @@ def piyasa_page(request: Request, msg: str = ""):
 @app.post("/piyasa/yenile")
 def piyasa_refresh():
     market_report.build(force=True)
-    return RedirectResponse("/piyasa?msg=" + quote("Yeniden hesaplandı (fiyatlar 15 dakikada bir güncellenir)."), status_code=303)
+    return RedirectResponse("/piyasa?msg=" + quote(tr_now("Yeniden hesaplandı (fiyatlar 15 dakikada bir güncellenir).")), status_code=303)
 
 
 # ── stock hub + scorecard ─────────────────────────────────
@@ -748,7 +801,7 @@ _karne_running: set[str] = set()
 def _sym(symbol: str) -> str:
     s = symbol.strip().upper().replace("/", "-")
     if not SYMBOL_RE.match(s):
-        raise HTTPException(404, "geçersiz sembol")
+        raise HTTPException(404, tr_now("geçersiz sembol"))
     return s
 
 
@@ -763,7 +816,7 @@ def hub_page(request: Request, symbol: str, imp: int = 2):
     sym = _sym(symbol)
     h = hub.build(sym)
     if not h["tech"] and not h["quote"]:
-        raise HTTPException(404, f"{sym}: fiyat verisi bulunamadı")
+        raise HTTPException(404, tr_now("{0}: fiyat verisi bulunamadı", sym))
     active = [x for x in setups.open_setups() if x["symbol"] == sym]
     rows = _events(symbol=sym, types=["news", "filing", "data", "macro", "rating", "reg", "contract", "flow"], min_imp=imp, days=30,
                    limit=80, include_backfill=imp <= 1)
@@ -848,7 +901,7 @@ def karne_new(symbol: str):
             finally:
                 _karne_running.discard(sym)
         threading.Thread(target=work, daemon=True).start()
-    return RedirectResponse(f"/h/{sym}/karne?msg=" + quote("Hesaplanıyor; sayfa kendini yenileyecek."), status_code=303)
+    return RedirectResponse(f"/h/{sym}/karne?msg=" + quote(tr_now("Hesaplanıyor; sayfa kendini yenileyecek.")), status_code=303)
 
 
 # ── setup scanner ─────────────────────────────────────────
@@ -876,7 +929,7 @@ def setups_run():
             finally:
                 _setups_running.clear()
         threading.Thread(target=work, daemon=True).start()
-    return RedirectResponse("/setups?msg=" + quote("Tarama başladı; sayfa kendini yenileyecek."), status_code=303)
+    return RedirectResponse("/setups?msg=" + quote(tr_now("Tarama başladı; sayfa kendini yenileyecek.")), status_code=303)
 
 
 @app.get("/healthz")

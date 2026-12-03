@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 from zoneinfo import ZoneInfo
+from .i18n import N_, _tr
 
 APP_DIR = Path(os.environ.get("BORSA_RADAR_HOME", Path(__file__).resolve().parents[2]))   # the repository folder
 DATA_DIR = APP_DIR / "data"
@@ -69,29 +70,29 @@ MARKET_INSTRUMENTS = {
     "QQQ": "Nasdaq 100",
     "IWM": "Russell 2000",
     "^VIX": "VIX",
-    "^TNX": "ABD 10Y faiz",
-    "DX-Y.NYB": "Dolar endeksi",
-    "CL=F": "Petrol (WTI)",
-    "GC=F": "Altın",
+    "^TNX": N_("ABD 10Y faiz"),
+    "DX-Y.NYB": N_("Dolar endeksi"),
+    "CL=F": N_("Petrol (WTI)"),
+    "GC=F": N_("Altın"),
 }
 
 # Portfolio: sub-portfolios seeded on first run (renamable in the UI) and benchmarks.
-DEFAULT_SUBPORTFOLIOS = [("P1", "Yatırım", "#3fb950"), ("P2", "Trade", "#58a6ff")]
+DEFAULT_SUBPORTFOLIOS = [("P1", N_("Yatırım"), "#3fb950"), ("P2", "Trade", "#58a6ff")]
 BENCHMARKS = {"^GSPC": "SPX", "^NDX": "NDX", "^IXIC": "IXIC"}
 CALENDAR_SYMBOL = "SPY"  # its stored bars define the trading-day calendar
 
 # Market regime / pulse / rotation universe (all via the shared daily bar store).
-INDEX_ETFS = {"SPY": "S&P 500", "RSP": "S&P 500 eşit ağırlık", "QQQ": "Nasdaq 100", "QQQE": "Nasdaq 100 eşit ağırlık",
+INDEX_ETFS = {"SPY": "S&P 500", "RSP": N_("S&P 500 eşit ağırlık"), "QQQ": "Nasdaq 100", "QQQE": N_("Nasdaq 100 eşit ağırlık"),
               "DIA": "Dow Jones 30", "IWM": "Russell 2000"}
-SECTOR_ETFS = {"XLK": "Teknoloji", "XLF": "Finans", "XLE": "Enerji", "XLV": "Sağlık", "XLI": "Sanayi",
-               "XLY": "İhtiyari tüketim", "XLP": "Temel tüketim", "XLU": "Kamu hizmetleri", "XLB": "Malzeme",
-               "XLRE": "Gayrimenkul", "XLC": "İletişim"}
-FACTOR_ETFS = {"MTUM": "Momentum", "QUAL": "Kalite", "VLUE": "Değer", "USMV": "Düşük oynaklık", "IWF": "Büyüme",
-               "IWD": "Değer (R1000)", "SMH": "Yarı iletken", "ARKK": "Yenilikçi büyüme", "SPHB": "Yüksek beta",
-               "SPLV": "Düşük volatilite"}
-MACRO_PROXIES = {"^VIX": "VIX", "^VIX3M": "VIX 3 ay", "^VXN": "VXN (Nasdaq oynaklık)", "^TNX": "ABD 10Y faiz",
-                 "^IRX": "ABD 3A faiz", "DX-Y.NYB": "Dolar endeksi", "GLD": "Altın", "USO": "Petrol",
-                 "HYG": "Yüksek getirili tahvil", "LQD": "Yatırım yapılabilir tahvil", "TLT": "20+Y Hazine",
+SECTOR_ETFS = {"XLK": N_("Teknoloji"), "XLF": N_("Finans"), "XLE": N_("Enerji"), "XLV": N_("Sağlık"), "XLI": N_("Sanayi"),
+               "XLY": N_("İhtiyari tüketim"), "XLP": N_("Temel tüketim"), "XLU": N_("Kamu hizmetleri"), "XLB": N_("Malzeme"),
+               "XLRE": N_("Gayrimenkul"), "XLC": N_("İletişim")}
+FACTOR_ETFS = {"MTUM": "Momentum", "QUAL": N_("Kalite"), "VLUE": N_("Değer"), "USMV": N_("Düşük oynaklık"), "IWF": N_("Büyüme"),
+               "IWD": N_("Değer (R1000)"), "SMH": N_("Yarı iletken"), "ARKK": N_("Yenilikçi büyüme"), "SPHB": N_("Yüksek beta"),
+               "SPLV": N_("Düşük volatilite")}
+MACRO_PROXIES = {"^VIX": "VIX", "^VIX3M": N_("VIX 3 ay"), "^VXN": N_("VXN (Nasdaq oynaklık)"), "^TNX": N_("ABD 10Y faiz"),
+                 "^IRX": N_("ABD 3A faiz"), "DX-Y.NYB": N_("Dolar endeksi"), "GLD": N_("Altın"), "USO": N_("Petrol"),
+                 "HYG": N_("Yüksek getirili tahvil"), "LQD": N_("Yatırım yapılabilir tahvil"), "TLT": "20+Y Hazine",
                  "BTC-USD": "Bitcoin"}
 # FMP / Yahoo sector name → SPDR sector ETF
 SECTOR_TO_ETF = {"Technology": "XLK", "Financial Services": "XLF", "Financials": "XLF", "Energy": "XLE",

@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
+from .i18n import N_, _tr, text_op
 
 COST_RT = 0.001          # 0.10 % round trip; the stress run doubles it
 MIN_PRICE = 5.0
@@ -505,34 +506,33 @@ def run(specs: list[Spec], hist=None, symbols: list[str] | None = None, keep: se
 # ── plain-language rules (the page and the digest print exactly the tested rule) ──
 
 _ENTRY_TR = {
-    "rsi2": "2 günlük RSI {th:g} eşiğinin altına indi (kısa vadede aşırı satış)",
-    "cumrsi": "son iki günün 2 günlük RSI toplamı {th:g} eşiğinin altında",
-    "crsi": "ConnorsRSI {th:g} eşiğinin altına indi (3 günlük RSI, art arda düşüş serisi ve günlük düşüşün son 100 gün içindeki sırası birlikte; derin kısa vadeli aşırı satış)",
-    "ibs": "gün düşüşle kapandı ve kapanış, günün fiyat aralığının alttaki yüzde {pct:g} diliminde",
-    "dbl7": "kapanış son 7 günün en düşüğü",
-    "down3": "art arda 3 gün düşüş ve 2 günlük RSI {th:g} eşiğinin altında",
+    "rsi2": N_("2 günlük RSI {th:g} eşiğinin altına indi (kısa vadede aşırı satış)"),
+    "cumrsi": N_("son iki günün 2 günlük RSI toplamı {th:g} eşiğinin altında"),
+    "crsi": N_("ConnorsRSI {th:g} eşiğinin altına indi (3 günlük RSI, art arda düşüş serisi ve günlük düşüşün son 100 gün içindeki sırası birlikte; derin kısa vadeli aşırı satış)"),
+    "ibs": N_("gün düşüşle kapandı ve kapanış, günün fiyat aralığının alttaki yüzde {pct:g} diliminde"),
+    "dbl7": N_("kapanış son 7 günün en düşüğü"),
+    "down3": N_("art arda 3 gün düşüş ve 2 günlük RSI {th:g} eşiğinin altında"),
 }
 _EXIT_TR = {
-    "sma5": "kapanış 5 günlük ortalamanın üstüne çıkınca",
-    "rsi2": "2 günlük RSI 70'in üstüne çıkınca",
-    "crsi": "ConnorsRSI 70'in üstüne çıkınca",
-    "prevhigh": "kapanış bir önceki günün en yükseğini aşınca",
-    "max7": "kapanış son 7 günün en yükseği olunca",
-    "first_up": "ilk yükseliş kapanışında",
-    "above_entry": "kapanış alış fiyatının (maliyet dahil) üstüne çıkınca",
+    "sma5": N_("kapanış 5 günlük ortalamanın üstüne çıkınca"),
+    "rsi2": N_("2 günlük RSI 70'in üstüne çıkınca"),
+    "crsi": N_("ConnorsRSI 70'in üstüne çıkınca"),
+    "prevhigh": N_("kapanış bir önceki günün en yükseğini aşınca"),
+    "max7": N_("kapanış son 7 günün en yükseği olunca"),
+    "first_up": N_("ilk yükseliş kapanışında"),
+    "above_entry": N_("kapanış alış fiyatının (maliyet dahil) üstüne çıkınca"),
 }
-_MACRO_TR = {"none": "", "spy": " S&P 500 de kendi 200 günlük ortalamasının üstündeyken.",
-             "vix": " VIX 30'un altındayken.", "credit": " kredi piyasası (HYG/LQD) 50 günlük ortalamasının üstündeyken.",
-             "all": " S&P 500 200 günlük ortalamasının üstünde, VIX 30'un altında ve kredi piyasası sakinken."}
+_MACRO_TR = {"none": "", "spy": N_(" S&P 500 de kendi 200 günlük ortalamasının üstündeyken."),
+             "vix": N_(" VIX 30'un altındayken."), "credit": N_(" kredi piyasası (HYG/LQD) 50 günlük ortalamasının üstündeyken."),
+             "all": N_(" S&P 500 200 günlük ortalamasının üstünde, VIX 30'un altında ve kredi piyasası sakinken.")}
 
 
 def describe(s: Spec) -> tuple[str, str]:
     """(entry, exit) sentences in Turkish for a spec."""
-    cond = _ENTRY_TR[s.entry].format(th=s.th, pct=s.th * 100)
-    entry = (f"Hisse 200 günlük ortalamasının üstünde (uzun trend yukarı), fiyat ≥ {MIN_PRICE:g} $ ve günlük işlem hacmi ≥ "
-             f"{MIN_DVOL / 1e6:g} M$ iken {cond}.{_MACRO_TR[s.macro]} ")
-    entry += (f"Ertesi seans için sinyal kapanışının %{s.limit * 100:g} altına limit alış emri; o seansta dolmazsa iptal."
-              if s.mode == "limit" else "Ertesi seansın açılışında alış.")
-    ex = f"{_EXIT_TR[s.exit][0].upper()}{_EXIT_TR[s.exit][1:]}, ertesi açılışta satış. En fazla {s.hold} seans tutulur; süre dolunca açılışta satış."
-    ex += f" Alışın %{s.stop * 100:g} altında zarar kes." if s.stop else " Sabit zarar kes yok."
+    cond = _tr(_ENTRY_TR[s.entry], th=s.th, pct=s.th * 100)
+    entry = (_tr("Hisse 200 günlük ortalamasının üstünde (uzun trend yukarı), fiyat ≥ {0:g} $ ve günlük işlem hacmi ≥ {1:g} M$ iken {2}.{3} ", MIN_PRICE, MIN_DVOL / 1e6, cond, _MACRO_TR[s.macro]))
+    entry += (_tr("Ertesi seans için sinyal kapanışının %{0:g} altına limit alış emri; o seansta dolmazsa iptal.", s.limit * 100)
+              if s.mode == "limit" else _tr("Ertesi seansın açılışında alış."))
+    ex = _tr("{0}, ertesi açılışta satış. En fazla {1} seans tutulur; süre dolunca açılışta satış.", text_op(_tr(_EXIT_TR[s.exit]), "uc"), s.hold)
+    ex += _tr(" Alışın %{0:g} altında zarar kes.", s.stop * 100) if s.stop else _tr(" Sabit zarar kes yok.")
     return entry, ex

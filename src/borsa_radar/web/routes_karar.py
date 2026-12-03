@@ -8,6 +8,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
+from ..i18n import _tr, tr_now
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -50,7 +51,7 @@ def karar_run():
             finally:
                 _running.clear()
         threading.Thread(target=work, daemon=True).start()
-    return RedirectResponse("/karar?msg=" + quote("Hesaplanıyor; sayfa kendini yenileyecek."), status_code=303)
+    return RedirectResponse("/karar?msg=" + quote(tr_now("Hesaplanıyor; sayfa kendini yenileyecek.")), status_code=303)
 
 
 @router.get("/api/karar")
@@ -66,5 +67,5 @@ def api_karar_symbol(symbol: str):
     except Exception:  # noqa: BLE001
         c = None
     if not c:
-        raise HTTPException(404, f"{symbol.upper()}: karar kartı yok")
+        raise HTTPException(404, tr_now("{0}: karar kartı yok", symbol.upper()))
     return c
