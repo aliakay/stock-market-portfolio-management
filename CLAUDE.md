@@ -1,6 +1,6 @@
 # Notes for Claude (and other coding agents)
 
-This is a self-hosted personal investing terminal. Python 3.12, FastAPI + Jinja templates, SQLite (`data/radar.db`), APScheduler jobs inside the web process. The CLI is `borsa-radar` (`uv run borsa-radar --help`). The UI text is Turkish; code and comments are English.
+This is a self-hosted personal investing terminal. Python 3.12, FastAPI + Jinja templates, SQLite (`data/radar.db`), APScheduler jobs inside the web process. The CLI is `borsa-radar` (`uv run borsa-radar --help`). The UI is bilingual (Turkish source text, English in `src/borsa_radar/locales/en.json`, switched by a `lang` cookie; see `i18n.py` and the README's Language section); code and comments are English.
 
 ## Setting it up for a user
 

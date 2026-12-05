@@ -13,20 +13,21 @@ import numpy as np
 
 from . import config, portfolio, prices, stockdata
 from .util import tr_n
+from .i18n import N_, _tr
 
 WIN_CORR = 126      # ~6 months of daily returns for correlation / covariance / volatility
 WIN_BETA = 252      # ~1 year for betas and historical VaR
 CORR_EDGE = 0.55    # pairs above this move together → same cluster
 
 HISTORICAL = [  # (name, start, end) — replayed with today's holdings
-    ("Ağustos 2024 · yen carry çözülmesi", "2024-07-10", "2024-08-05"),
-    ("Şubat–Nisan 2025 · gümrük tarifesi şoku", "2025-02-19", "2025-04-08"),
+    (N_("Ağustos 2024 · yen carry çözülmesi"), "2024-07-10", "2024-08-05"),
+    (N_("Şubat–Nisan 2025 · gümrük tarifesi şoku"), "2025-02-19", "2025-04-08"),
 ]
 FACTOR_SHOCKS = [  # (name, factor symbol, shock)
-    ("S&P 500 %10 düşerse", "SPY", -0.10),
-    ("Nasdaq 100 %15 düşerse", "QQQ", -0.15),
-    ("Yarı iletkenler (SMH) %20 düşerse", "SMH", -0.20),
-    ("Bitcoin %30 düşerse", "BTC-USD", -0.30),
+    (N_("S&P 500 %10 düşerse"), "SPY", -0.10),
+    (N_("Nasdaq 100 %15 düşerse"), "QQQ", -0.15),
+    (N_("Yarı iletkenler (SMH) %20 düşerse"), "SMH", -0.20),
+    (N_("Bitcoin %30 düşerse"), "BTC-USD", -0.30),
 ]
 # regime score → suggested maximum stock exposure (rule, not measured; see /piyasa sicil for the regime itself)
 CEILING = [(70, 100), (55, 80), (40, 60), (25, 40), (0, 25)]
@@ -238,14 +239,14 @@ def _compute(led: portfolio.Ledger, sector=None) -> dict | None:
         per = [(r["symbol"], r["value"] * (r[key] or 0) * shock) for r in rows]
         loss = sum(x for _, x in per)
         worst = sorted(per, key=lambda t: t[1])[:3]
-        stress.append({"name": name, "kind": "faktör", "pnl": loss, "pct": loss / total * 100,
+        stress.append({"name": name, "kind": _tr("faktör"), "pnl": loss, "pct": loss / total * 100,
                        "worst": [{"symbol": s, "pnl": x} for s, x in worst if x < 0]})
     spy = ser["SPY"]
     hist = list(HISTORICAL)
     if spy and len(spy.days) > 30:  # SPY's worst 21-day stretch in the stored history
         sd, sc = spy.days, spy.closes
         k = min(range(21, len(sc)), key=lambda i: sc[i] / sc[i - 21])
-        hist.append((f"S&P'nin bu veride en kötü ayı ({sd[k - 21]} → {sd[k]})", sd[k - 21], sd[k]))
+        hist.append((_tr("S&P'nin bu veride en kötü ayı ({0} → {1})", sd[k - 21], sd[k]), sd[k - 21], sd[k]))
     for name, d0, d1 in hist:
         f_ret = _window_ret(spy, d0, d1)
         per, approx = [], []
@@ -287,7 +288,7 @@ def _compute(led: portfolio.Ledger, sector=None) -> dict | None:
            "industries": sorted(((k, float(v)) for k, v in industries.items()), key=lambda t: -t[1]),
            "regime": {"day": reg["day"], "label": reg["label"], "score": reg["overall"]} if reg else None,
            "ceiling": ceil, "windows": {"corr_days": WIN_CORR, "beta_days": WIN_BETA},
-           "sources": ["radar defteri", "Yahoo günlük kapanış", "FMP şirket profili (sektör)", "radar rejim"]}
+           "sources": [_tr("radar defteri"), _tr("Yahoo günlük kapanış"), _tr("FMP şirket profili (sektör)"), _tr("radar rejim")]}
     out["warnings"] = warnings(out)
     out["summary"] = summary(out)
     return out
@@ -297,45 +298,44 @@ def warnings(r: dict) -> list[dict]:
     w = []
     h = sorted(r["holdings"], key=lambda x: -x["weight"])
     if h and h[0]["weight"] > LIMITS["single"]:
-        w.append({"key": "single", "level": "warn", "text": f"Tek hisse ağırlığı yüksek: {h[0]['symbol']} %{tr_n(h[0]['weight'], 1)} (eşik %{tr_n(LIMITS['single'], 0)})."})
+        w.append({"key": "single", "level": "warn", "text": _tr("Tek hisse ağırlığı yüksek: {0} %{1} (eşik %{2}).", h[0]['symbol'], tr_n(h[0]['weight'], 1), tr_n(LIMITS['single'], 0))})
     if r["top3"] > LIMITS["top3"]:
-        w.append({"key": "top3", "level": "info", "text": f"İlk 3 pozisyon portföyün %{tr_n(r['top3'], 1)}'i (eşik %{tr_n(LIMITS['top3'], 0)})."})
+        w.append({"key": "top3", "level": "info", "text": _tr("İlk 3 pozisyon portföyün %{0}'i (eşik %{1}).", tr_n(r['top3'], 1), tr_n(LIMITS['top3'], 0))})
     for c in r["clusters"]:
         if c["weight"] > LIMITS["cluster"]:
             w.append({"key": "cluster", "level": "warn",
-                      "text": f"Birlikte hareket eden küme %{tr_n(c['weight'], 1)}: {', '.join(c['symbols'])} (ort. korelasyon {tr_n(c['avg_corr'], 2)}). "
-                              "Bunlar aynı gün birlikte düşer; çeşitlendirme sanıldığından az."})
+                      "text": _tr("Birlikte hareket eden küme %{0}: {1} (ort. korelasyon {2}). Bunlar aynı gün birlikte düşer; çeşitlendirme sanıldığından az.", tr_n(c['weight'], 1), ', '.join(c['symbols']), tr_n(c['avg_corr'], 2))})
     for name, x in r["sectors"]:
         if x > LIMITS["sector"] and name != "Bilinmiyor":
-            w.append({"key": "sector", "level": "warn", "text": f"Sektör yoğunluğu: {name} %{tr_n(x, 1)} (eşik %{tr_n(LIMITS['sector'], 0)})."})
+            w.append({"key": "sector", "level": "warn", "text": _tr("Sektör yoğunluğu: {0} %{1} (eşik %{2}).", name, tr_n(x, 1), tr_n(LIMITS['sector'], 0))})
     if r["beta"] and r["beta"] > LIMITS["beta"]:
-        w.append({"key": "beta", "level": "warn", "text": f"Portföy betası {tr_n(r['beta'], 2)}: S&P %1 oynadığında portföy ortalama %{tr_n(r['beta'], 1)} oynar."})
+        w.append({"key": "beta", "level": "warn", "text": _tr("Portföy betası {0}: S&P %1 oynadığında portföy ortalama %{1} oynar.", tr_n(r['beta'], 2), tr_n(r['beta'], 1))})
     if r["var95"] and r["var95"] > LIMITS["var"]:
-        w.append({"key": "var", "level": "warn", "text": f"Günlük riske maruz değer (%95) %{tr_n(r['var95'], 1)} ≈ {tr_n(r['var95_usd'], 0)}$: 20 işlem gününün 1'inde bundan kötü gün beklenir."})
+        w.append({"key": "var", "level": "warn", "text": _tr("Günlük riske maruz değer (%95) %{0} ≈ {1}$: 20 işlem gününün 1'inde bundan kötü gün beklenir.", tr_n(r['var95'], 1), tr_n(r['var95_usd'], 0))})
     if r["avg_corr"] and r["avg_corr"] > LIMITS["corr"]:
-        w.append({"key": "corr", "level": "info", "text": f"Pozisyonlar arası ağırlıklı ortalama korelasyon {tr_n(r['avg_corr'], 2)} (eşik {LIMITS['corr']})."})
+        w.append({"key": "corr", "level": "info", "text": _tr("Pozisyonlar arası ağırlıklı ortalama korelasyon {0} (eşik {1}).", tr_n(r['avg_corr'], 2), LIMITS['corr'])})
     if r["cur_dd"] is not None and r["cur_dd"] < -LIMITS["dd"]:
-        w.append({"key": "dd", "level": "warn", "text": f"Portföy zirvesinden %{tr_n(-r['cur_dd'], 1)} aşağıda (zirve {r['peak_day']})."})
+        w.append({"key": "dd", "level": "warn", "text": _tr("Portföy zirvesinden %{0} aşağıda (zirve {1}).", tr_n(-r['cur_dd'], 1), r['peak_day'])})
     if r["ceiling"] is not None and r["stock_pct"] > r["ceiling"] + 5:
         w.append({"key": "ceiling", "level": "info",
-                  "text": f"Hisse oranı %{tr_n(r['stock_pct'], 0)}; {r['regime']['label']} rejiminde kural tavanı %{r['ceiling']} (yeni alımlar için ölçü, satış önerisi değil)."})
+                  "text": _tr("Hisse oranı %{0}; {1} rejiminde kural tavanı %{2} (yeni alımlar için ölçü, satış önerisi değil).", tr_n(r['stock_pct'], 0), r['regime']['label'], r['ceiling'])})
     for x in h:
         if x["unreal_pct"] is not None and x["unreal_pct"] < -25:
             w.append({"key": "loser", "level": "info", "symbol": x["symbol"],
-                      "text": f"{x['symbol']} maliyetin %{tr_n(-x['unreal_pct'], 0)} altında: tezin hâlâ geçerli mi? (Tez defterine yaz.)"})
+                      "text": _tr("{0} maliyetin %{1} altında: tezin hâlâ geçerli mi? (Tez defterine yaz.)", x['symbol'], tr_n(-x['unreal_pct'], 0))})
     return w
 
 
 def summary(r: dict) -> str:
-    parts = [f"{r['as_of']} kapanışına göre {r['n']} pozisyon, hisse oranı %{tr_n(r['stock_pct'], 0)}."]
+    parts = [_tr("{0} kapanışına göre {1} pozisyon, hisse oranı %{2}.", r['as_of'], r['n'], tr_n(r['stock_pct'], 0))]
     if r["beta"]:
-        parts.append(f"Portföy betası {tr_n(r['beta'], 2)}.")
+        parts.append(_tr("Portföy betası {0}.", tr_n(r['beta'], 2)))
     if r["clusters"]:
         c = r["clusters"][0]
-        parts.append(f"En büyük birlikte-hareket kümesi %{tr_n(c['weight'], 0)} ({', '.join(c['symbols'][:4])}{'…' if len(c['symbols']) > 4 else ''}).")
+        parts.append(_tr("En büyük birlikte-hareket kümesi %{0} ({1}{2}).", tr_n(c['weight'], 0), ', '.join(c['symbols'][:4]), '…' if len(c['symbols']) > 4 else ''))
     s = next((x for x in r["stress"] if x["name"].startswith("S&P 500")), None)
     if s:
-        parts.append(f"S&P %10 düşüşünde tahmini etki {tr_n(s['pnl'], 0)}$ (%{tr_n(s['pct'], 1)}).")
+        parts.append(_tr("S&P %10 düşüşünde tahmini etki {0}$ (%{1}).", tr_n(s['pnl'], 0), tr_n(s['pct'], 1)))
     return " ".join(parts)
 
 

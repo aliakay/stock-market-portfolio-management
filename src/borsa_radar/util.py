@@ -11,6 +11,7 @@ from email.utils import parsedate_to_datetime
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from . import config
+from .i18n import _tr, fmt_num
 
 _TRACKING = {"utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "guccounter", "ncid", ".tsrc", "yptr"}
 _WORD = re.compile(r"[a-z0-9]+")
@@ -138,12 +139,12 @@ def ago(value) -> str:
         return ""
     s = int((utcnow() - d).total_seconds())
     if s < 60:
-        return "şimdi"
+        return _tr("şimdi")
     if s < 3600:
-        return f"{s // 60} dk önce"
+        return _tr("{0} dk önce", s // 60)
     if s < 86400:
-        return f"{s // 3600} sa önce"
-    return f"{s // 86400} gün önce"
+        return _tr("{0} sa önce", s // 3600)
+    return _tr("{0} gün önce", s // 86400)
 
 
 def days_ago(n: float) -> str:
@@ -182,7 +183,4 @@ def install_log_redaction() -> None:
 
 def tr_n(v, digits: int = 2, sign: bool = False) -> str:
     """Turkish number format (1.234,56); '—' for missing."""
-    if v is None or isinstance(v, bool) or not isinstance(v, (int, float)) or v != v:
-        return "—"
-    s = f"{v:+,.{digits}f}" if sign else f"{v:,.{digits}f}"
-    return s.replace(",", "X").replace(".", ",").replace("X", ".")
+    return fmt_num(v, digits, sign)

@@ -18,6 +18,7 @@ import pandas as pd
 
 from . import config, db, prices, stockdata
 from .util import utcnow_iso
+from .i18n import N_, _tr
 
 log = logging.getLogger(__name__)
 # Index member lists: the three pages share one table layout (id="constituents": Symbol, Security, GICS Sector).
@@ -27,7 +28,7 @@ INDEX_LISTS = {  # code: (page, label, members expected)
     "sp600": ("https://en.wikipedia.org/wiki/List_of_S%26P_600_companies", "S&P 600", 600),
 }
 WIKI_URL = INDEX_LISTS["sp500"][0]
-SOURCE = "S&P 500 bileşenleri (Wikipedia listesi) · Yahoo günlük kapanış"
+SOURCE = N_("S&P 500 bileşenleri (Wikipedia listesi) · Yahoo günlük kapanış")
 _WIKI_HEADERS = {"User-Agent": "index-list-reader/0.1 (personal research tool)"}
 
 
@@ -42,9 +43,9 @@ def index_members(code: str) -> stockdata.Fetched:
         out = [{"symbol": str(row["Symbol"]).strip().replace(".", "-"), "name": row["Security"], "sector": row["GICS Sector"]}
                for _, row in t.iterrows()]
         if len(out) < expected * 0.8:
-            raise RuntimeError(f"{label}: beklenmeyen bileşen sayısı: {len(out)}")
+            raise RuntimeError(_tr("{0}: beklenmeyen bileşen sayısı: {1}", label, len(out)))
         return out
-    return stockdata._cached(f"wiki:{code}", f"Wikipedia {label} listesi", timedelta(days=7), fetch)
+    return stockdata._cached(f"wiki:{code}", _tr("Wikipedia {0} listesi", label), timedelta(days=7), fetch)
 
 
 def constituents() -> stockdata.Fetched:

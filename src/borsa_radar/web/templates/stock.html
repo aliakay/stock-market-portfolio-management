@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% from "_macros.html" import event_card, cal_list %}
-{% block title %}{{ t.symbol }} · Borsa Radar{% endblock %}
+{% block title %}{{ _('{0} · Borsa Radar', t.symbol) }}{% endblock %}
 {% block content %}
 <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:8px">
   <div>
-    <h1 style="margin-bottom:0">{{ t.symbol }} <span class="muted" style="font-size:15px;font-weight:400">{{ t.name }}</span> <a class="btn sm secondary" href="/h/{{ t.symbol }}">Hisse merkezi & karne →</a></h1>
+    <h1 style="margin-bottom:0">{{ t.symbol }} <span class="muted" style="font-size:15px;font-weight:400">{{ t.name }}</span> <a class="btn sm secondary" href="/h/{{ t.symbol }}">{{ _('Hisse merkezi & karne →') }}</a></h1>
     {% if q.price %}<div style="font-size:20px">{{ q.price|money }}$
       {% if q.change_pct is not none %}<span class="{{ 'pos' if q.change_pct > 0 else 'neg' }}">{{ q.change_pct|pct }}</span>{% endif %}</div>{% endif %}
   </div>
@@ -13,46 +13,46 @@
   </div>
 </div>
 <div class="panel" style="margin-top:8px"><div id="chart"></div>
-  <div class="muted" style="font-size:12px">İşaretler: önem ≥3 gelişmeler (🟢 olumlu ▲, 🔴 olumsuz ▼, ⚪ nötr ●). Tıklayınca detaya gider.</div>
+  <div class="muted" style="font-size:12px">{{ _('İşaretler: önem ≥3 gelişmeler (🟢 olumlu ▲, 🔴 olumsuz ▼, ⚪ nötr ●). Tıklayınca detaya gider.') }}</div>
 </div>
 
-<section class="panel fundamentals"><h2 style="margin-top:0">Finansallar (SEC XBRL)</h2><div class="table-scroll"><table>
-<tr><th>Dönem</th><th>Gelir</th><th>YoY</th><th>Brüt marj</th><th>Faaliyet kârı</th><th>Net kâr</th><th>EPS</th><th>Nakit</th><th>Hisse (M)</th><th>Hisse Δ QoQ</th></tr>
-{% for r in fin %}<tr><td>{{ r.period_end }}{% if r.fp == 'FY' %} (Q4){% endif %}</td><td>{{ fmt_usd(r.revenue) }}</td><td>{{ r.rev_yoy|pct }}</td><td>{{ '—' if r.gross_margin is none else '%.1f%%'|format(r.gross_margin) }}</td><td>{{ fmt_usd(r.op_income) }}</td><td>{{ fmt_usd(r.net_income) }}</td><td>{{ r.eps_diluted|money }}</td><td>{{ fmt_usd(r.cash) }}</td><td>{{ '%.1f'|format((r.shares_out or 0)/1000000) }}</td><td class="{{ 'neg' if r.shares_qoq is not none and r.shares_qoq >= 2 else '' }}">{{ r.shares_qoq|pct }}</td></tr>{% else %}<tr><td colspan="10" class="muted">XBRL verisi yok</td></tr>{% endfor %}
+<section class="panel fundamentals"><h2 style="margin-top:0">{{ _('Finansallar (SEC XBRL)') }}</h2><div class="table-scroll"><table>
+<tr><th>{{ _('Dönem') }}</th><th>{{ _('Gelir') }}</th><th>{{ _('YoY') }}</th><th>{{ _('Brüt marj') }}</th><th>{{ _('Faaliyet kârı') }}</th><th>{{ _('Net kâr') }}</th><th>{{ _('EPS') }}</th><th>{{ _('Nakit') }}</th><th>{{ _('Hisse (M)') }}</th><th>{{ _('Hisse Δ QoQ') }}</th></tr>
+{% for r in fin %}<tr><td>{{ r.period_end }}{% if r.fp == 'FY' %} (Q4){% endif %}</td><td>{{ fmt_usd(r.revenue) }}</td><td>{{ r.rev_yoy|pct }}</td><td>{{ '—' if r.gross_margin is none else '%.1f%%'|format(r.gross_margin) }}</td><td>{{ fmt_usd(r.op_income) }}</td><td>{{ fmt_usd(r.net_income) }}</td><td>{{ r.eps_diluted|money }}</td><td>{{ fmt_usd(r.cash) }}</td><td>{{ '%.1f'|format((r.shares_out or 0)/1000000) }}</td><td class="{{ 'neg' if r.shares_qoq is not none and r.shares_qoq >= 2 else '' }}">{{ r.shares_qoq|pct }}</td></tr>{% else %}<tr><td colspan="10" class="muted">{{ _('XBRL verisi yok') }}</td></tr>{% endfor %}
 </table></div></section>
 <div class="position-grid">
- <section class="panel"><h2 style="margin-top:0">Açığa satış (FINRA)</h2><div id="short-chart" class="mini-chart"></div><table><tr><th>Rapor tarihi</th><th class="num">Short interest</th><th class="num">Δ</th><th class="num">Kapatma</th></tr><tbody id="si-rows"></tbody></table></section>
- <section class="panel"><h2 style="margin-top:0">Reddit ilgisi</h2><div id="social-bars" class="social-bars"></div><div id="social-empty" class="muted" hidden>Son 30 günde top-600'de değil</div></section>
+ <section class="panel"><h2 style="margin-top:0">{{ _('Açığa satış (FINRA)') }}</h2><div id="short-chart" class="mini-chart"></div><table><tr><th>{{ _('Rapor tarihi') }}</th><th class="num">{{ _('Short interest') }}</th><th class="num">Δ</th><th class="num">{{ _('Kapatma') }}</th></tr><tbody id="si-rows"></tbody></table></section>
+ <section class="panel"><h2 style="margin-top:0">{{ _('Reddit ilgisi') }}</h2><div id="social-bars" class="social-bars"></div><div id="social-empty" class="muted" hidden>{{ _('Son 30 günde top-600\'de değil') }}</div></section>
 </div>
 
 <div class="grid" style="margin-top:12px">
   <section>
-    <h2>Gelişmeler (30 gün)
+    <h2>{{ _('Gelişmeler (30 gün)') }}
       <span style="text-transform:none;font-size:12px">
         {% for i in [1,2,3,4] %}<a href="?imp={{ i }}" class="badge {{ 'imp3' if imp == i }}">≥{{ i }}</a> {% endfor %}
       </span></h2>
-    {% for e in rows %}{{ event_card(e) }}{% else %}<div class="empty">Kayıt yok.</div>{% endfor %}
+    {% for e in rows %}{{ event_card(e) }}{% else %}<div class="empty">{{ _('Kayıt yok.') }}</div>{% endfor %}
   </section>
   <aside>
     <div class="panel">
-      <h2 style="margin-top:0">Analist hedef fiyatı</h2>
+      <h2 style="margin-top:0">{{ _('Analist hedef fiyatı') }}</h2>
       {% if pts %}
       <div class="kv" style="grid-template-columns:90px 1fr">
-        <span class="muted">Ortalama</span><span>{{ pts.get('mean')|money }}$</span>
-        <span class="muted">Medyan</span><span>{{ pts.get('median')|money }}$</span>
-        <span class="muted">Yüksek</span><span>{{ pts.get('high')|money }}$</span>
-        <span class="muted">Düşük</span><span>{{ pts.get('low')|money }}$</span>
-        {% if q.price and pts.get('mean') %}<span class="muted">Potansiyel</span>
+        <span class="muted">{{ _('Ortalama') }}</span><span>{{ pts.get('mean')|money }}$</span>
+        <span class="muted">{{ _('Medyan') }}</span><span>{{ pts.get('median')|money }}$</span>
+        <span class="muted">{{ _('Yüksek') }}</span><span>{{ pts.get('high')|money }}$</span>
+        <span class="muted">{{ _('Düşük') }}</span><span>{{ pts.get('low')|money }}$</span>
+        {% if q.price and pts.get('mean') %}<span class="muted">{{ _('Potansiyel') }}</span>
           <span class="{{ 'pos' if pts.mean > q.price else 'neg' }}">{{ ((pts.mean / q.price - 1) * 100)|pct }}</span>{% endif %}
       </div>
-      {% else %}<div class="muted">Veri yok</div>{% endif %}
+      {% else %}<div class="muted">{{ _('Veri yok') }}</div>{% endif %}
     </div>
     <div class="panel" style="margin-top:12px">
-      <h2 style="margin-top:0">Bilanço tarihi</h2>
+      <h2 style="margin-top:0">{{ _('Bilanço tarihi') }}</h2>
       {{ cal_list(upcoming) }}
     </div>
     <div class="panel" style="margin-top:12px">
-      <h2 style="margin-top:0">Analist notları</h2>
+      <h2 style="margin-top:0">{{ _('Analist notları') }}</h2>
       <table>
         {% for r in ratings %}{% set x = r.extra|loads({}) %}
         <tr title="{{ r.title }}">
@@ -60,13 +60,13 @@
           <td>{{ r.direction|dir_icon }} {{ x.firm }}<br><span class="muted" style="font-size:12px">
             {{ x.action }} {{ x.to_grade }}{% if x.pt_new %} · {{ x.pt_new|int }}${% if x.pt_change_pct %} ({{ x.pt_change_pct|pct }}){% endif %}{% endif %}</span></td>
         </tr>
-        {% else %}<tr><td class="muted">Kayıt yok</td></tr>{% endfor %}
+        {% else %}<tr><td class="muted">{{ _('Kayıt yok') }}</td></tr>{% endfor %}
       </table>
     </div>
     <div class="panel" style="margin-top:12px">
-      <h2 style="margin-top:0">Raporlar (Hermes)</h2>
+      <h2 style="margin-top:0">{{ _('Raporlar (Hermes)') }}</h2>
       {% for p in reports %}<div><a href="/reports/{{ t.symbol }}/{{ p.name }}">{{ p.name }}</a></div>
-      {% else %}<div class="muted" style="font-size:13px">Henüz yok. Telegram'dan iste: <code>{{ t.symbol }} için DCF modeli kur</code></div>{% endfor %}
+      {% else %}<div class="muted" style="font-size:13px">{{ _('Henüz yok. Telegram\'dan iste:') }} <code>{{ _('{0} için DCF modeli kur', t.symbol) }}</code></div>{% endfor %}
     </div>
   </aside>
 </div>

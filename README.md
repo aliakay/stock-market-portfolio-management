@@ -2,11 +2,11 @@
 
 A self-hosted personal investing terminal for US stocks: your portfolio and risk, a stock screener, market regime and sector rotation, a news and filings radar with optional Telegram alerts, and a backtest lab that rejects strategies by default.
 
-It runs on your own machine. Your trades, keys and database never leave it. The web UI is in Turkish; the code, the CLI help and this README are in English. Feature-by-feature docs (Turkish): [docs/OZELLIKLER.md](docs/OZELLIKLER.md).
+It runs on your own machine. Your trades, keys and database never leave it. The web UI is available in **English and Turkish**: switch with the **TR | EN** links in the top bar (see [Language](#language)). The code, the CLI help and this README are in English. Feature-by-feature docs (Turkish): [docs/OZELLIKLER.md](docs/OZELLIKLER.md).
 
 > **Not investment advice.** Everything here is measurement and research tooling. Lists, scores and backtests are rule outputs, not recommendations.
 
-**Türkçe özet:** Kendi bilgisayarında çalışan kişisel yatırım terminali. İşlem geçmişini CSV ile yükle; portföy, risk, hisse tarayıcı, piyasa rejimi, sektör rotasyonu, haber radarı ve strateji laboratuvarı hazır. Arayüz Türkçe. Kurulum aşağıda; Claude Code kullanıyorsan repoyu klonlayıp Claude'a "kur ve işlem geçmişimi içe aktar" demen yeterli (bkz. [CLAUDE.md](CLAUDE.md)).
+**Türkçe özet:** Kendi bilgisayarında çalışan kişisel yatırım terminali. İşlem geçmişini CSV ile yükle; portföy, risk, hisse tarayıcı, piyasa rejimi, sektör rotasyonu, haber radarı ve strateji laboratuvarı hazır. Arayüz Türkçe ve İngilizce; üst çubuktaki **TR | EN** bağlantısıyla dil değiştirilir. Kurulum aşağıda; Claude Code kullanıyorsan repoyu klonlayıp Claude'a "kur ve işlem geçmişimi içe aktar" demen yeterli (bkz. [CLAUDE.md](CLAUDE.md)).
 
 ## What it does
 
@@ -96,7 +96,17 @@ uv run borsa-radar import auto my_trades.csv
 uv run borsa-radar portfolio
 ```
 
-Or upload the file on **Portföy → İşlemler** (`/portfolio/trades`). Importing the same file again is safe: rows already imported are skipped.
+Or upload the file on **Portfolio → Trades** (**Portföy → İşlemler** in Turkish, `/portfolio/trades`). Importing the same file again is safe: rows already imported are skipped.
+
+## Language
+
+The web UI speaks English and Turkish. Turkish is the default; click **EN** (or **TR**) at the right end of the top bar to switch. The choice is kept in a `lang` cookie for a year, and every page follows it: labels, explanations, generated sentences (regime summaries, setup reasons, scorecards, feed headlines …), number formats (`1,234.50` / `1.234,50`) and dates (`4 Nov` / `4 Kas`).
+
+- Rule boxes accept keywords in both languages: thesis rules such as `target 250`, `below 180`, `scorecard 40`, `date 2027-03-31 …` work like `hedef 250`, `altı 180` (or `stop 180`), `karne 40`, `tarih …`; price alerts accept `close`, `below`, `above`, `move`.
+- Results computed in the background are stored language-neutral and shown in the viewer's language, so switching never needs a recalculation. Feed items saved by older versions as finished Turkish sentences are recognised and shown in English too.
+- Still Turkish: Telegram messages, the CLI output, and the optional LLM commentary (news summaries, digests). Text you write yourself (thesis notes) is shown as you wrote it.
+
+**For contributors.** Write UI text in Turkish and wrap it: `_tr("…")` in Python (`N_("…")` for module-level labels that are translated where they are shown), `{{ _('…') }}` in templates, with `{0}` placeholders for values. Add the English text to [`src/borsa_radar/locales/en.json`](src/borsa_radar/locales/en.json), keyed by the Turkish source. Use `i18n.fmt_num` / `fmt_pct` / `fmt_money` / `fmt_day` for numbers and dates. `tests/test_i18n.py` fails if any wrapped text has no English entry or its placeholders differ. Background jobs build text deferred and pages render it, so do not slice, lowercase or compare translated text before it is shown (use `i18n.text_op`, or the `|tr` filter in templates first). The design notes are at the top of [`src/borsa_radar/i18n.py`](src/borsa_radar/i18n.py).
 
 ## Using it with Claude Code
 

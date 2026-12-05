@@ -7,6 +7,7 @@ import time
 from datetime import datetime
 
 from . import breadth, config, db, pulse, regime, rotation
+from .i18n import _tr
 
 _cache: dict = {}
 _lock = threading.Lock()
@@ -34,7 +35,7 @@ def _build() -> dict:
     if r and stored:
         summary, model = stored["summary"], stored["summary_model"]
     elif r:
-        summary, model = regime.template_summary(r), "şablon (günlük özet henüz yazılmadı)"
+        summary, model = regime.template_summary(r), _tr("şablon (günlük özet henüz yazılmadı)")
     else:
         summary, model = None, None
     b = breadth.at(day)

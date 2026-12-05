@@ -19,6 +19,7 @@ from pathlib import Path
 
 from .. import portfolio
 from ..util import parse_dt, sha
+from ..i18n import _tr
 
 SOURCE = "revolut_csv"
 ALIASES = {
@@ -121,7 +122,7 @@ def parse(text: str) -> tuple[list[dict], list[str]]:
         col[key] = next((headers[n] for n in names if n in headers), None)
     problems = [k for k in ("date", "type", "total") if not col[k]]
     if problems:
-        return [], [f"beklenen sütun yok: {', '.join(problems)} (bulunan: {', '.join(reader.fieldnames or [])})"]
+        return [], [_tr("beklenen sütun yok: {0} (bulunan: {1})", ', '.join(problems), ', '.join(reader.fieldnames or []))]
     out = []
     seen: dict[str, int] = {}
     for n, raw in enumerate(reader, start=2):
@@ -155,7 +156,7 @@ def import_text(text: str, sub, *, dry_run: bool = False) -> dict:
     target = portfolio.resolve_sub(sub)
     for r in rows:
         if not r["ts"]:
-            res["errors"].append(f"satır {r['line']}: tarih okunamadı")
+            res["errors"].append(_tr("satır {0}: tarih okunamadı", r['line']))
             continue
         res["first"] = min(res["first"] or r["ts"], r["ts"])
         res["last"] = max(res["last"] or r["ts"], r["ts"])
@@ -163,7 +164,7 @@ def import_text(text: str, sub, *, dry_run: bool = False) -> dict:
         try:
             if k in ("buy", "sell"):
                 if not r["ticker"] or not r["qty"]:
-                    res["errors"].append(f"satır {r['line']}: {r['type']} için sembol/adet yok")
+                    res["errors"].append(_tr("satır {0}: {1} için sembol/adet yok", r['line'], r['type']))
                     continue
                 qty = abs(r["qty"])
                 total = abs(r["total"] or 0)
@@ -181,7 +182,7 @@ def import_text(text: str, sub, *, dry_run: bool = False) -> dict:
                 res["trades" if tid else "duplicates"] += 1
             elif k in ("deposit", "withdrawal", "dividend", "fee", "interest"):
                 if r["total"] is None:
-                    res["errors"].append(f"satır {r['line']}: tutar okunamadı")
+                    res["errors"].append(_tr("satır {0}: tutar okunamadı", r['line']))
                     continue
                 amount = r["total"]
                 signed = k == "dividend"      # dividend tax corrections arrive negative
@@ -195,7 +196,7 @@ def import_text(text: str, sub, *, dry_run: bool = False) -> dict:
             elif k == "corp_cash":
                 # cash paid out by a merger / rights cash-out: income, not a deposit
                 if r["total"] is None:
-                    res["errors"].append(f"satır {r['line']}: tutar okunamadı")
+                    res["errors"].append(_tr("satır {0}: tutar okunamadı", r['line']))
                     continue
                 if dry_run:
                     res["cash"] += 1
@@ -223,9 +224,9 @@ def import_text(text: str, sub, *, dry_run: bool = False) -> dict:
             else:
                 res["skipped"][r["type"]] = res["skipped"].get(r["type"], 0) + 1
                 if k in ("unknown", "transfer"):
-                    res["unknown"].append(f"satır {r['line']}: {r['type']} {r['ticker']} {r['qty'] or ''} {r['total'] or ''}".strip())
+                    res["unknown"].append(_tr("satır {0}: {1} {2} {3} {4}", r['line'], r['type'], r['ticker'], r['qty'] or '', r['total'] or '').strip())
         except portfolio.LedgerError as exc:
-            res["errors"].append(f"satır {r['line']}: {exc}")
+            res["errors"].append(_tr("satır {0}: {1}", r['line'], exc))
     res["symbols"] = sorted(res["symbols"])
     return res
 

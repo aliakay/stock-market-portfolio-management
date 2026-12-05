@@ -1,34 +1,34 @@
 {% extends "base.html" %}
-{% block title %}Fiyat alarmları · Borsa Radar{% endblock %}
+{% block title %}{{ _('Fiyat alarmları · Borsa Radar') }}{% endblock %}
 {% block content %}
 <div class="pf-head">
   <div>
-    <h1 style="margin-bottom:2px">Fiyat alarmları</h1>
-    <p class="lede">Seviye geçilince Telegram'a not düşer. Anlık alarmlar ABD seans saatlerinde 10 dakikada bir, kapanış alarmları günlük kapanıştan sonra kontrol edilir.</p>
+    <h1 style="margin-bottom:2px">{{ _('Fiyat alarmları') }}</h1>
+    <p class="lede">{{ _('Seviye geçilince Telegram\'a not düşer. Anlık alarmlar ABD seans saatlerinde 10 dakikada bir, kapanış alarmları günlük kapanıştan sonra kontrol edilir.') }}</p>
   </div>
 </div>
 {% if msg %}<div class="flash">{{ msg }}</div>{% endif %}
 {% if err %}<div class="flash err">{{ err }}</div>{% endif %}
 <div class="panel" style="margin-bottom:12px">
   <form method="post" action="/alarm/add" class="filters" style="margin:0">
-    <input name="text" placeholder="NVDA kapanış 150 altı · MU 900 üstü · EOSE %8 hareket" required style="min-width:320px">
-    <input name="note" placeholder="Not (opsiyonel)">
-    <label class="small"><input type="checkbox" name="repeat" value="1"> her gün tekrar</label>
-    <button>+ Alarm</button>
+    <input name="text" placeholder="{{ _('NVDA kapanış 150 altı · MU 900 üstü · EOSE %8 hareket') }}" required style="min-width:320px">
+    <input name="note" placeholder="{{ _('Not (opsiyonel)') }}">
+    <label class="small"><input type="checkbox" name="repeat" value="1"> {{ _('her gün tekrar') }}</label>
+    <button>{{ _('+ Alarm') }}</button>
   </form>
-  <div class="muted small" style="margin-top:6px">Hermes'e de söyleyebilirsin: <i>"NVDA 150'nin altına kapanırsa haber ver"</i>.</div>
+  <div class="muted small" style="margin-top:6px">{{ _('Hermes\'e de söyleyebilirsin:') }} <i>{{ _('"NVDA 150\'nin altına kapanırsa haber ver"') }}</i>.</div>
 </div>
 <div class="panel table-scroll">
 <table class="compact">
-  <tr><th>Alarm</th><th>Not</th><th>Durum</th><th class="num">Tetik değeri</th><th>Kuruldu</th><th></th></tr>
+  <tr><th>{{ _('Alarm') }}</th><th>{{ _('Not') }}</th><th>{{ _('Durum') }}</th><th class="num">{{ _('Tetik değeri') }}</th><th>{{ _('Kuruldu') }}</th><th></th></tr>
   {% for a in rows %}<tr style="{{ 'opacity:.55' if not a.active }}">
-    <td><a href="/h/{{ a.symbol }}"><b>{{ a.symbol }}</b></a> {{ a.label[a.symbol|length + 1:] }}{% if a.repeat %} <span class="xs muted">(tekrarlı)</span>{% endif %}</td>
+    <td><a href="/h/{{ a.symbol }}"><b>{{ a.symbol }}</b></a> {{ a.label[a.symbol|length + 1:] }}{% if a.repeat %} <span class="xs muted">{{ _('(tekrarlı)') }}</span>{% endif %}</td>
     <td class="small">{{ a.note or '' }}</td>
-    <td class="small">{% if a.fired_at %}<span class="band {{ 'warn' if a.active else 'pos' }}">tetiklendi {{ a.fired_at|local('%d.%m %H:%M') }}</span>{% else %}<span class="band">bekliyor</span>{% endif %}</td>
+    <td class="small">{% if a.fired_at %}<span class="band {{ 'warn' if a.active else 'pos' }}">{{ _('tetiklendi {0}', a.fired_at|local('%d.%m %H:%M')) }}</span>{% else %}<span class="band">{{ _('bekliyor') }}</span>{% endif %}</td>
     <td class="num">{% if a.fired_value is not none %}{{ tp(a.fired_value, 1) if a.cond == 'move' else tn(a.fired_value) ~ '$' }}{% endif %}</td>
     <td class="small muted">{{ a.created_at|local('%d.%m.%y') }}</td>
-    <td><form method="post" action="/alarm/{{ a.id }}/delete" class="inline"><button class="secondary sm">Sil</button></form></td>
-  </tr>{% else %}<tr><td colspan="6" class="empty">Alarm yok.</td></tr>{% endfor %}
+    <td><form method="post" action="/alarm/{{ a.id }}/delete" class="inline"><button class="secondary sm">{{ _('Sil') }}</button></form></td>
+  </tr>{% else %}<tr><td colspan="6" class="empty">{{ _('Alarm yok.') }}</td></tr>{% endfor %}
 </table>
 </div>
 {% endblock %}

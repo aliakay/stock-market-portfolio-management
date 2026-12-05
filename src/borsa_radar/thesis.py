@@ -14,20 +14,21 @@ from datetime import date, datetime, timedelta
 
 from . import config, db, portfolio, prices, scorecard
 from .util import tr_n, utcnow_iso
+from .i18n import N_, _tr, text_op
 
 log = logging.getLogger(__name__)
 
-STATUS_TR = {"idea": "Fikir", "active": "Aktif", "review": "Gözden geçir", "closed": "Kapandı"}
-KINDS = ["uzun vade", "büyüme", "momentum", "dönüş", "bilanço", "temettü", "spekülatif"]
+STATUS_TR = {"idea": N_("Fikir"), "active": N_("Aktif"), "review": N_("Gözden geçir"), "closed": N_("Kapandı")}
+KINDS = [N_("uzun vade"), N_("büyüme"), "momentum", N_("dönüş"), N_("bilanço"), N_("temettü"), N_("spekülatif")]
 RULES = {  # kind: (label template, unit, good_when_triggered)
-    "price_below": ("Kapanış {p}$ altına inerse", "$", False),
-    "price_above": ("Kapanış {p}$ üstüne çıkarsa (hedef)", "$", True),
-    "loss_pct": ("Maliyetin %{p} altına inerse", "%", False),
-    "karne_below": ("Karne {p} altına düşerse", "", False),
-    "rev_growth_below": ("Yıllık gelir büyümesi %{p} altına inerse (SEC çeyrek)", "%", False),
-    "dilution_above": ("Hisse sayısı bir çeyrekte %{p}'ten fazla artarsa", "%", False),
-    "regime_below": ("Piyasa rejimi {p} altına inerse", "", False),
-    "deadline": ("{p} tarihine kadar gerçekleşmezse: {note}", "", False),
+    "price_below": (N_("Kapanış {p}$ altına inerse"), "$", False),
+    "price_above": (N_("Kapanış {p}$ üstüne çıkarsa (hedef)"), "$", True),
+    "loss_pct": (N_("Maliyetin %{p} altına inerse"), "%", False),
+    "karne_below": (N_("Karne {p} altına düşerse"), "", False),
+    "rev_growth_below": (N_("Yıllık gelir büyümesi %{p} altına inerse (SEC çeyrek)"), "%", False),
+    "dilution_above": (N_("Hisse sayısı bir çeyrekte %{p}'ten fazla artarsa"), "%", False),
+    "regime_below": (N_("Piyasa rejimi {p} altına inerse"), "", False),
+    "deadline": (N_("{p} tarihine kadar gerçekleşmezse: {note}"), "", False),
     "manual": ("{p}", "", False),
 }
 
@@ -41,10 +42,10 @@ def rule_label(r: dict) -> str:
     p = r.get("param") or ""
     try:
         f = float(p)
-        p = tr_n(f, 2).removesuffix(",00")
+        p = text_op(tr_n(f, 2), "nozero")
     except (TypeError, ValueError):
         pass
-    return tpl.format(p=p, note=r.get("note") or "")
+    return _tr(tpl, p=p, note=r.get("note") or "")
 
 
 def parse_rule(text: str) -> tuple[str, str, str | None]:
@@ -56,7 +57,11 @@ def parse_rule(text: str) -> tuple[str, str, str | None]:
              "üstü": "price_above", "price_above": "price_above", "zarar": "loss_pct", "loss_pct": "loss_pct",
              "karne": "karne_below", "karne_below": "karne_below", "gelir": "rev_growth_below", "rev_growth_below": "rev_growth_below",
              "sulandırma": "dilution_above", "dilution_above": "dilution_above", "rejim": "regime_below",
-             "regime_below": "regime_below", "tarih": "deadline", "deadline": "deadline"}
+             "regime_below": "regime_below", "tarih": "deadline", "deadline": "deadline",
+             # English keywords (the English UI shows these in its examples)
+             "below": "price_below", "target": "price_above", "above": "price_above", "loss": "loss_pct",
+             "scorecard": "karne_below", "revenue": "rev_growth_below", "dilution": "dilution_above",
+             "regime": "regime_below", "date": "deadline", "by": "deadline"}
     kind = alias.get(head.lower())
     if not kind:
         return "manual", t, None
@@ -82,7 +87,7 @@ def add(symbol: str, text: str, *, kind: str | None = None, catalysts: str | Non
                         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                      (sym, status, kind, text.strip(), catalysts, target, horizon_months, conviction, review_days,
                       (date.today() + timedelta(days=review_days)).isoformat(), pos["avg"] if pos else None, now, now))
-    note(tid, "Tez yazıldı" + (f" (maliyet {tr_n(pos['avg'], 2)}$)" if pos else ""), kind="status")
+    note(tid, _tr("Tez yazıldı") + (f" (maliyet {tr_n(pos['avg'], 2)}$)" if pos else ""), kind="status")
     if target:
         add_rule(tid, "price_above", str(target))
     for r in rules or []:
@@ -94,9 +99,9 @@ def add(symbol: str, text: str, *, kind: str | None = None, catalysts: str | Non
 
 def add_rule(tid: int, kind: str, param: str, note_: str | None = None) -> int:
     if kind not in RULES:
-        raise ValueError(f"bilinmeyen kural: {kind}")
+        raise ValueError(_tr("bilinmeyen kural: {0}", kind))
     rid = db.execute("INSERT INTO thesis_rules(thesis_id, kind, param, note) VALUES (?,?,?,?)", (tid, kind, param, note_))
-    note(tid, "Kural eklendi: " + rule_label({"kind": kind, "param": param, "note": note_}), kind="rule")
+    note(tid, _tr("Kural eklendi: ") + rule_label({"kind": kind, "param": param, "note": note_}), kind="rule")
     return rid
 
 
@@ -118,7 +123,7 @@ def update(tid: int, **fields) -> None:
     db.execute(f"UPDATE theses SET {', '.join(k + ' = ?' for k in sets)}, updated_at = ? WHERE id = ?",
                (*sets.values(), utcnow_iso(), tid))
     if "thesis" in sets:
-        note(tid, "Tez metni güncellendi", kind="status")
+        note(tid, _tr("Tez metni güncellendi"), kind="status")
 
 
 def reviewed(tid: int, text: str | None = None, keep: bool = True) -> None:
@@ -127,7 +132,7 @@ def reviewed(tid: int, text: str | None = None, keep: bool = True) -> None:
     nxt = (date.today() + timedelta(days=t["review_days"] or 30)).isoformat()
     db.execute("UPDATE theses SET next_review = ?, status = CASE WHEN status = 'review' THEN 'active' ELSE status END, updated_at = ? WHERE id = ?",
                (nxt, utcnow_iso(), tid))
-    note(tid, ("Gözden geçirildi: tez sağlam" if keep else "Gözden geçirildi: tez zayıfladı") + (f" — {text}" if text else "") +
+    note(tid, (_tr("Gözden geçirildi: tez sağlam") if keep else _tr("Gözden geçirildi: tez zayıfladı")) + (f" — {text}" if text else "") +
          f" · sonraki {nxt}", kind="review")
 
 
@@ -138,14 +143,14 @@ def close(tid: int, lessons: str | None = None) -> dict:
     if trips:
         c = trips[0]
         outcome = {"realized": round(c["realized"], 2), "pct": round(c["pct"], 2) if c["pct"] is not None else None,
-                   "days": c["days"], "closed": c["close"], "source": "kapanan tur"}
+                   "days": c["days"], "closed": c["close"], "source": _tr("kapanan tur")}
     elif pos:
-        outcome = {"realized": None, "unreal": round(pos["unreal"], 2), "pct": round(pos["unreal_pct"] or 0, 2), "source": "pozisyon hâlâ açık"}
+        outcome = {"realized": None, "unreal": round(pos["unreal"], 2), "pct": round(pos["unreal_pct"] or 0, 2), "source": _tr("pozisyon hâlâ açık")}
     else:
-        outcome = {"source": "pozisyon bulunamadı"}
+        outcome = {"source": _tr("pozisyon bulunamadı")}
     db.execute("UPDATE theses SET status = 'closed', closed_at = ?, outcome = ?, lessons = ?, updated_at = ? WHERE id = ?",
                (utcnow_iso(), json.dumps(outcome), lessons, utcnow_iso(), tid))
-    note(tid, "Tez kapatıldı" + (f" — ders: {lessons}" if lessons else ""), kind="status")
+    note(tid, _tr("Tez kapatıldı") + (f" — ders: {lessons}" if lessons else ""), kind="status")
     return outcome
 
 
@@ -214,7 +219,7 @@ def _eval(rule: dict, t: dict, ctx: dict) -> tuple[str, str | None]:
     if k == "loss_pct":
         pos = ctx["pos"].get(sym)
         if not pos or pos["unreal_pct"] is None:
-            return "unknown", "pozisyon yok"
+            return "unknown", _tr("pozisyon yok")
         return ("triggered" if pos["unreal_pct"] < -float(p) else "ok"), f"K/Z %{tr_n(pos['unreal_pct'], 1)}"
     if k == "karne_below":
         c = scorecard.latest(sym)
@@ -225,23 +230,23 @@ def _eval(rule: dict, t: dict, ctx: dict) -> tuple[str, str | None]:
         from .collectors import xbrl
         q = xbrl.quarter_table(sym, 2)
         if not q:
-            return "unknown", "SEC çeyrek verisi yok"
+            return "unknown", _tr("SEC çeyrek verisi yok")
         r = q[0]
         if k == "rev_growth_below":
             if r["rev_yoy"] is None:
                 return "unknown", None
-            return ("triggered" if r["rev_yoy"] < float(p) else "ok"), f"gelir YoY %{tr_n(r['rev_yoy'], 1)} ({r['period_end']})"
+            return ("triggered" if r["rev_yoy"] < float(p) else "ok"), _tr("gelir YoY %{0} ({1})", tr_n(r['rev_yoy'], 1), r['period_end'])
         if r["shares_qoq"] is None:
             return "unknown", None
-        return ("triggered" if r["shares_qoq"] > float(p) else "ok"), f"hisse sayısı QoQ %{tr_n(r['shares_qoq'], 1, True)} ({r['period_end']})"
+        return ("triggered" if r["shares_qoq"] > float(p) else "ok"), _tr("hisse sayısı QoQ %{0} ({1})", tr_n(r['shares_qoq'], 1, True), r['period_end'])
     if k == "regime_below":
         reg = ctx["regime"]
         if not reg:
             return "unknown", None
-        return ("triggered" if reg["overall"] < float(p) else "ok"), f"rejim {tr_n(reg['overall'], 0)} ({reg['day']})"
+        return ("triggered" if reg["overall"] < float(p) else "ok"), _tr("rejim {0} ({1})", tr_n(reg['overall'], 0), reg['day'])
     if k == "deadline":
-        return ("triggered" if date.today().isoformat() > p else "ok"), f"bugün {date.today().isoformat()}"
-    return "unknown", "elle kontrol"
+        return ("triggered" if date.today().isoformat() > p else "ok"), _tr("bugün {0}", date.today().isoformat())
+    return "unknown", _tr("elle kontrol")
 
 
 def _ctx() -> dict:
@@ -268,7 +273,7 @@ def check(tid: int | None = None, *, alert: bool = False) -> list[dict]:
             if st == "triggered" and r["status"] != "triggered":
                 db.execute("UPDATE thesis_rules SET status=?, last_value=?, checked_at=?, triggered_at=? WHERE id=?",
                            (st, val, utcnow_iso(), utcnow_iso(), r["id"]))
-                note(t["id"], f"Kural tetiklendi: {r['label']} — {val}", kind="rule")
+                note(t["id"], _tr("Kural tetiklendi: {0} — {1}", r['label'], val), kind="rule")
                 fired.append({"thesis": t, "rule": r, "value": val})
             else:
                 db.execute("UPDATE thesis_rules SET status=?, last_value=?, checked_at=? WHERE id=?",
@@ -280,8 +285,7 @@ def check(tid: int | None = None, *, alert: bool = False) -> list[dict]:
         from . import notifier
         for f in fired:
             icon = "🎯" if f["rule"]["good"] else "🧭"
-            notifier.enqueue(f"{icon} <b>Tez uyarısı · {f['thesis']['symbol']}</b>\nKural: {f['rule']['label']}\nŞu an: {f['value']}\n"
-                             f"Tez: {f['thesis']['thesis'][:220]}\n🔗 {config.PUBLIC_BASE_URL}/tez#t{f['thesis']['id']}", kind="thesis")
+            notifier.enqueue(_tr("{0} <b>Tez uyarısı · {1}</b>\nKural: {2}\nŞu an: {3}\nTez: {4}\n🔗 {5}/tez#t{6}", icon, f['thesis']['symbol'], f['rule']['label'], f['value'], f['thesis']['thesis'][:220], config.PUBLIC_BASE_URL, f['thesis']['id']), kind="thesis")
     return fired
 
 

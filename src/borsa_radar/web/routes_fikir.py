@@ -8,6 +8,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
+from ..i18n import _tr, tr_now
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -42,4 +43,4 @@ def fikirler_run():
             finally:
                 _running.clear()
         threading.Thread(target=job, daemon=True).start()
-    return RedirectResponse("/fikirler?msg=" + quote("Tarama başladı; birkaç dakika sürer, sayfa kendini yenileyecek."), status_code=303)
+    return RedirectResponse("/fikirler?msg=" + quote(tr_now("Tarama başladı; birkaç dakika sürer, sayfa kendini yenileyecek.")), status_code=303)

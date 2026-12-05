@@ -28,15 +28,16 @@ from datetime import date, datetime, time, timedelta
 
 from . import config, db, options, portfolio, prices, stockdata as sd
 from .util import iso, parse_dt, tr_n, utcnow, utcnow_iso
+from .i18n import N_, _tr
 
 log = logging.getLogger(__name__)
 
 HISTORY_N = 8
 POST_DAYS = 10            # a report this recent gets a post-mortem
-TIMING_TR = {"bmo": "açılış öncesi", "amc": "kapanış sonrası", None: "saat belirsiz"}
-DAYS_TR = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
-DAYS_TR3 = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]
-NA = "doğrulanamadı"
+TIMING_TR = {"bmo": N_("açılış öncesi"), "amc": N_("kapanış sonrası"), None: N_("saat belirsiz")}
+DAYS_TR = [N_("Pazartesi"), N_("Salı"), N_("Çarşamba"), N_("Perşembe"), N_("Cuma"), N_("Cumartesi"), N_("Pazar")]
+DAYS_TR3 = [N_("Pzt"), N_("Sal"), N_("Çar"), N_("Per"), N_("Cum"), N_("Cmt"), N_("Paz")]
+NA = N_("doğrulanamadı")
 _EPS_RE = re.compile(r"EPS beklentisi (-?\d+(?:\.\d+)?)")
 
 
@@ -65,7 +66,7 @@ def day_tr(d: str | None, short: bool = True) -> str:
     if not d:
         return "—"
     x = date.fromisoformat(d[:10])
-    return f"{x:%d.%m} {(DAYS_TR3 if short else DAYS_TR)[x.weekday()]}"
+    return f"{x:%d.%m} {_tr((DAYS_TR3 if short else DAYS_TR)[x.weekday()])}"
 
 
 def _ny_now() -> datetime:
@@ -211,9 +212,9 @@ def implied_move(chain: dict | None, after_day: str) -> dict | None:
         ivs = [x for x in (c.get("iv"), p.get("iv")) if x and 0.01 < x < 5]
         iv = sum(ivs) / len(ivs) if ivs else None
         if cm and pm:
-            move, method = cm + pm, "ATM straddle (" + ("alış/satış ortası" if quoted else "son işlem fiyatı, kotasyon yok") + ")"
+            move, method = cm + pm, "ATM straddle (" + (_tr("alış/satış ortası") if quoted else _tr("son işlem fiyatı, kotasyon yok")) + ")"
         elif iv:
-            move, method = spot * iv * ((days / 365) ** 0.5), "ATM IV × √süre"
+            move, method = spot * iv * ((days / 365) ** 0.5), _tr("ATM IV × √süre")
         else:
             continue
         return {"expiry": e["expiry"], "strike": k, "spot": spot, "move": move, "pct": move / spot * 100,
@@ -300,7 +301,7 @@ def inputs(sym: str, *, quick: bool = False) -> dict:
         "rev": _safe(sd.yahoo, "revenue_estimate", sym),
         "trend": _safe(sd.yahoo, "eps_trend", sym),
         "fmp": _cache_only(fmp_key, "FMP") if quick else _safe(sd.fmp, "earnings", 24, symbol=sym, limit=5),
-        "chain": _cache_only(f"yahoo:options:{sym}:60", "Yahoo opsiyon zinciri") if quick else _safe(sd.option_chains, sym),
+        "chain": _cache_only(f"yahoo:options:{sym}:60", _tr("Yahoo opsiyon zinciri")) if quick else _safe(sd.option_chains, sym),
         "cal": [dict(r) for r in db.query("SELECT * FROM macro_calendar WHERE key = ? ORDER BY release_at", (f"earnings:{sym}",))],
     }
     if not x["ed"] and not x["cal"]:
@@ -386,7 +387,7 @@ def _next(sym: str, x: dict, upcoming: list[dict]) -> dict | None:
         if report_dt(d, timing) <= datetime.now(config.NY_TZ) or c.get("released"):
             continue
         m = _EPS_RE.search(c["name"] or "")
-        cands.append({"date": d, "timing": timing, "src": "Finnhub (radar takvimi)", "eps": float(m.group(1)) if m else None,
+        cands.append({"date": d, "timing": timing, "src": _tr("Finnhub (radar takvimi)"), "eps": float(m.group(1)) if m else None,
                       "release_at": c["release_at"]})
         break
     if upcoming:
@@ -401,7 +402,7 @@ def _next(sym: str, x: dict, upcoming: list[dict]) -> dict | None:
     if not cands and yc.get("Earnings Date"):
         d = yc["Earnings Date"][0][:10]
         if d >= datetime.now(config.NY_TZ).date().isoformat():
-            cands.append({"date": d, "timing": None, "src": "Yahoo takvim", "eps": yc.get("Earnings Average"),
+            cands.append({"date": d, "timing": None, "src": _tr("Yahoo takvim"), "eps": yc.get("Earnings Average"),
                           "rev": yc.get("Revenue Average")})
     if not cands:
         return None
@@ -505,29 +506,28 @@ def _post(sym: str, last: dict | None, est: dict, today: date) -> dict | None:
     r = last.get("reaction")
     lines = []
     if _isnum(p["eps_act"]) and _isnum(p["eps_est"]):
-        verdict = {1: "aştı", -1: "kaçırdı", 0: "tutturdu"}[_beat(p)]
-        lines.append(f"EPS {tr_n(p['eps_act'])}$ ile beklentiyi ({tr_n(p['eps_est'])}$) {verdict}"
+        verdict = {1: _tr("aştı"), -1: _tr("kaçırdı"), 0: "tutturdu"}[_beat(p)]
+        lines.append(_tr("EPS {0}$ ile beklentiyi ({1}$) {2}", tr_n(p['eps_act']), tr_n(p['eps_est']), verdict)
                      + (f" ({_pct(p['surprise'])})" if _isnum(p.get("surprise")) else "") + ".")
     else:
-        lines.append(f"Açıklanan EPS {NA}.")
+        lines.append(_tr("Açıklanan EPS {0}.", NA))
     if _isnum(p.get("rev_act")) and _isnum(p.get("rev_est")):
-        lines.append(f"Gelir {_big(p['rev_act'])}, beklenti {_big(p['rev_est'])} ({_pct(p['rev_surprise'])}).")
+        lines.append(_tr("Gelir {0}, beklenti {1} ({2}).", _big(p['rev_act']), _big(p['rev_est']), _pct(p['rev_surprise'])))
     if r:
-        lines.append(f"Hisse ilk seansta ({day_tr(r['day'])}) açılışta {_pct(r['gap_pct'])} boşluk, kapanışta {_pct(r['move_pct'])}"
-                     + (f"; ertesi gün {_pct(r['next_pct'])}" if _isnum(r.get("next_pct")) else "") + ".")
+        lines.append(_tr("Hisse ilk seansta ({0}) açılışta {1} boşluk, kapanışta {2}", day_tr(r['day']), _pct(r['gap_pct']), _pct(r['move_pct']))
+                     + (_tr("; ertesi gün {0}", _pct(r['next_pct'])) if _isnum(r.get("next_pct")) else "") + ".")
     else:
-        lines.append(f"Fiyat tepkisi {NA} (seans kapanışı henüz yok).")
+        lines.append(_tr("Fiyat tepkisi {0} (seans kapanışı henüz yok).", NA))
     ib = p["implied_before"]
     if r and ib and _isnum(ib.get("pct")):
         ratio = abs(r["move_pct"]) / ib["pct"] if ib["pct"] else None
-        lines.append(f"Opsiyonlar ±%{tr_n(ib['pct'], 1)} fiyatlamıştı; gerçekleşen hareket bunun {tr_n(ratio, 1)} katı.")
+        lines.append(_tr("Opsiyonlar ±%{0} fiyatlamıştı; gerçekleşen hareket bunun {1} katı.", tr_n(ib['pct'], 1), tr_n(ratio, 1)))
     rq = est.get("rev_q")
     if rq and rq.get("diff7") is not None:
-        lines.append(f"Rapordan sonra sıradaki çeyrek EPS tahmini son 7 günde {rev_text(rq, 7)} "
-                     f"({tr_n(rq['d7'])} → {tr_n(rq['current'])}$).")
+        lines.append(_tr("Rapordan sonra sıradaki çeyrek EPS tahmini son 7 günde {0} ({1} → {2}$).", rev_text(rq, 7), tr_n(rq['d7']), tr_n(rq['current'])))
     ry = est.get("rev_y")
     if ry and ry.get("diff7") is not None:
-        lines.append(f"Bu mali yıl EPS tahmini son 7 günde {rev_text(ry, 7)} ({tr_n(ry['d7'])} → {tr_n(ry['current'])}$).")
+        lines.append(_tr("Bu mali yıl EPS tahmini son 7 günde {0} ({1} → {2}$).", rev_text(ry, 7), tr_n(ry['d7']), tr_n(ry['current'])))
     p["what_changed"] = lines
     p["tone"] = ("pos" if r and r["move_pct"] > 0 else "neg" if r and r["move_pct"] < 0 else "neu")
     return p
@@ -569,27 +569,27 @@ def build(symbol: str, *, quick: bool = False, positions: list[dict] | None = No
 
     missing = []
     if not nxt:
-        missing.append("sıradaki bilanço tarihi")
+        missing.append(_tr("sıradaki bilanço tarihi"))
     if nxt and not implied:
-        missing.append("opsiyon ima edilen hareket" + (" (zincir önbellekte yok)" if quick else ""))
+        missing.append(_tr("opsiyon ima edilen hareket") + (_tr(" (zincir önbellekte yok)") if quick else ""))
     if not stats["n_moves"]:
-        missing.append("geçmiş fiyat tepkisi")
+        missing.append(_tr("geçmiş fiyat tepkisi"))
     if est["eps"] is None and not (nxt and nxt.get("eps") is not None):
-        missing.append("EPS beklentisi")
+        missing.append(_tr("EPS beklentisi"))
 
-    sources = [sd.stamp(x.get("ed"), "Yahoo bilanço tarihleri"), sd.stamp(x.get("est"), "Yahoo tahmin"),
-               sd.stamp(x.get("trend"), "Yahoo revizyon"), sd.stamp(x.get("fmp"), "FMP bilanço")]
+    sources = [sd.stamp(x.get("ed"), _tr("Yahoo bilanço tarihleri")), sd.stamp(x.get("est"), _tr("Yahoo tahmin")),
+               sd.stamp(x.get("trend"), _tr("Yahoo revizyon")), sd.stamp(x.get("fmp"), _tr("FMP bilanço"))]
     if x.get("cal"):
-        sources.append("Finnhub takvim (radar)")
+        sources.append(_tr("Finnhub takvim (radar)"))
     if x.get("chain"):
-        sources.append(sd.stamp(x["chain"], "Yahoo opsiyon zinciri"))
+        sources.append(sd.stamp(x["chain"], _tr("Yahoo opsiyon zinciri")))
     lb = bars[-1]["day"] if bars else None
-    sources.append(f"Yahoo günlük kapanış · T {lb}" if lb else "Yahoo günlük kapanış · yok")
+    sources.append(_tr("Yahoo günlük kapanış · T {0}", lb) if lb else _tr("Yahoo günlük kapanış · yok"))
 
     out = {"symbol": sym, "name": _name(sym), "next": nxt, "est": est, "history": hist, "stats": stats, "implied": implied,
            "post": post, "exposure": exp, "ctx": ctx, "missing": missing, "sources": [s for s in sources if s],
            "last_bar": lb, "built_at": datetime.now(config.LOCAL_TZ), "quick": quick,
-           "chain_stamp": sd.stamp(x["chain"], "Yahoo opsiyon") if x.get("chain") else None}
+           "chain_stamp": sd.stamp(x["chain"], _tr("Yahoo opsiyon")) if x.get("chain") else None}
     out["summary"] = summary(out)
     return out
 
@@ -605,23 +605,23 @@ def summary(b: dict) -> str:
     n, st, im, e, ex = b["next"], b["stats"], b["implied"], b["est"], b["exposure"]
     parts = []
     if n:
-        when = "bugün" if n["days_to"] == 0 else "yarın" if n["days_to"] == 1 else f"{n['days_to']} gün sonra"
-        parts.append(f"{b['symbol']} bilançosu {day_tr(n['date'], short=False)} {n['timing_tr']} ({when}).")
+        when = _tr("bugün") if n["days_to"] == 0 else _tr("yarın") if n["days_to"] == 1 else _tr("{0} gün sonra", n['days_to'])
+        parts.append(_tr("{0} bilançosu {1} {2} ({3}).", b['symbol'], day_tr(n['date'], short=False), n['timing_tr'], when))
         eps = e["eps"] if e["eps"] is not None else n.get("eps")
         if eps is not None:
-            parts.append(f"EPS beklentisi {tr_n(eps)}$" + (f" ({e['eps_n']} analist)" if e.get("eps_n") else "")
-                         + (f", gelir {_big(e['rev'])}" if e.get("rev") else "") + ".")
+            parts.append(_tr("EPS beklentisi {0}$", tr_n(eps)) + (f" ({e['eps_n']} analist)" if e.get("eps_n") else "")
+                         + (_tr(", gelir {0}", _big(e['rev'])) if e.get("rev") else "") + ".")
         if im:
-            parts.append(f"Opsiyonlar {im['expiry']} vadesine ±%{tr_n(im['pct'], 1)} (±{tr_n(im['move'])}$) hareket fiyatlıyor.")
+            parts.append(_tr("Opsiyonlar {0} vadesine ±%{1} (±{2}$) hareket fiyatlıyor.", im['expiry'], tr_n(im['pct'], 1), tr_n(im['move'])))
     else:
-        parts.append(f"{b['symbol']} için sıradaki bilanço tarihi {NA}.")
+        parts.append(_tr("{0} için sıradaki bilanço tarihi {1}.", b['symbol'], NA))
     if st["n_moves"]:
-        parts.append(f"Son {st['n_moves']} raporda ortalama hareket ±%{tr_n(st['avg_abs'], 1)} ({st['up']} yukarı, {st['down']} aşağı)"
-                     + (f"; {st['beats']}/{st['eps_n']} raporda EPS beklentisi aşıldı" if st["eps_n"] else "") + ".")
+        parts.append(_tr("Son {0} raporda ortalama hareket ±%{1} ({2} yukarı, {3} aşağı)", st['n_moves'], tr_n(st['avg_abs'], 1), st['up'], st['down'])
+                     + (_tr("; {0}/{1} raporda EPS beklentisi aşıldı", st['beats'], st['eps_n']) if st["eps_n"] else "") + ".")
     if ex["held"] and ex["value"]:
         risk = ex["risk_implied"] if ex["risk_implied"] is not None else ex["risk_hist"]
-        basis = "opsiyon fiyatlamasıyla" if ex["risk_implied"] is not None else "geçmiş ortalamayla"
-        parts.append(f"Pozisyonun {tr_n(ex['value'], 0)}$" + (f": {basis} ±{tr_n(risk, 0)}$ oynayabilir." if risk else "."))
+        basis = _tr("opsiyon fiyatlamasıyla") if ex["risk_implied"] is not None else _tr("geçmiş ortalamayla")
+        parts.append(_tr("Pozisyonun {0}$", tr_n(ex['value'], 0)) + (f": {basis} ±{tr_n(risk, 0)}$ oynayabilir." if risk else "."))
     return " ".join(parts)
 
 

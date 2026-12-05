@@ -31,6 +31,7 @@ import numpy as np
 
 from . import db, frames
 from .util import utcnow_iso
+from .i18n import N_, _tr
 
 log = logging.getLogger(__name__)
 CURSOR_BT = "ideas_backtest"
@@ -39,10 +40,10 @@ LAG_DAYS = 50                # a quarter's 10-Q is public by then (large filers 
 LAG_DAYS_FY = 95             # a derived fiscal Q4 needs the 10-K (60-90 days)
 
 SCREENS = {
-    "kara_yakin": ("Kâra yaklaşan", "Zarar ediyor ama zarar art arda iki çeyrektir küçülüyor ve bir yıl öncesinden az; gelir yılda en az %15 büyüyor."),
-    "ilk_kar": ("İlk kâr", "En az üç zararlı çeyreğin ardından ilk kez kâr açıkladı; gelir büyüyor."),
-    "hizlanan": ("Hızlanan büyüme", "Kârlı; net kâr bir yılda en az %25 arttı, gelir en az %15 büyüyor ve büyüme bir önceki çeyrekten hızlı."),
-    "iyilesen": ("Finansalı iyileşen", "Piotroski benzeri 7 testin en az 6'sını geçiyor: kârlılık, borçluluk, likidite, hisse ihracı, marj ve verimlilik bir yıl öncesinden iyi."),
+    "kara_yakin": (N_("Kâra yaklaşan"), N_("Zarar ediyor ama zarar art arda iki çeyrektir küçülüyor ve bir yıl öncesinden az; gelir yılda en az %15 büyüyor.")),
+    "ilk_kar": (N_("İlk kâr"), N_("En az üç zararlı çeyreğin ardından ilk kez kâr açıkladı; gelir büyüyor.")),
+    "hizlanan": (N_("Hızlanan büyüme"), N_("Kârlı; net kâr bir yılda en az %25 arttı, gelir en az %15 büyüyor ve büyüme bir önceki çeyrekten hızlı.")),
+    "iyilesen": (N_("Finansalı iyileşen"), N_("Piotroski benzeri 7 testin en az 6'sını geçiyor: kârlılık, borçluluk, likidite, hisse ihracı, marj ve verimlilik bir yıl öncesinden iyi.")),
 }
 
 
@@ -236,7 +237,7 @@ def _yahoo(sym: str) -> dict:
 # ── live run ──────────────────────────────────────────────
 
 def _fmt_q(label: str) -> str:
-    return f"{label[7]}Ç {label[2:6]}"
+    return _tr("{0}Ç {1}", label[7], label[2:6])
 
 
 def run(per_screen: int = 12, enrich: bool = True, refresh: bool = True, progress=None) -> dict:
@@ -246,7 +247,7 @@ def run(per_screen: int = 12, enrich: bool = True, refresh: bool = True, progres
         frames.refresh()
     p = frames.load_panel()
     if p is None:
-        return {"error": "SEC verisi yok"}
+        return {"error": _tr("SEC verisi yok")}
     derived = getattr(p, "derived", None)
     aj = as_of_index(p, date.today(), derived, live=True)
     m = metrics(p, aj)
@@ -255,7 +256,7 @@ def run(per_screen: int = 12, enrich: bool = True, refresh: bool = True, progres
     syms = {i: p.names.get(int(p.ciks[i]), (None, None)) for i in cand}
     tickers = [t for t, _ in syms.values() if t]
     if progress:
-        progress(f"{len(tickers)} aday için fiyat")
+        progress(_tr("{0} aday için fiyat", len(tickers)))
     start = (date.today() - timedelta(days=420)).isoformat()
     prices.refresh(tickers, start=date.fromisoformat(start))
     spy = prices.series(config.CALENDAR_SYMBOL)
@@ -581,9 +582,9 @@ def verdicts(bt: dict | None) -> dict[str, tuple[str, str]]:
         if not a6.get("n") or a6["n"] < 30:
             out[code] = ("örnek az", "neu")
         elif a6["ex_uni"] >= 3 and (a12.get("ex_uni") or 0) >= 3:
-            out[code] = ("ölçülmüş avantaj", "pos")
+            out[code] = (_tr("ölçülmüş avantaj"), "pos")
         elif a6["ex_uni"] <= 1:
-            out[code] = ("ölçülmüş avantaj yok", "neg")
+            out[code] = (_tr("ölçülmüş avantaj yok"), "neg")
         else:
-            out[code] = ("zayıf avantaj", "warn")
+            out[code] = (_tr("zayıf avantaj"), "warn")
     return out

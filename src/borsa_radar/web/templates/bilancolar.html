@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block title %}Bilançolar · Borsa Radar{% endblock %}
-{% macro simple(text) %}<details class="explain"><summary>Daha basit anlat</summary><p>{{ text }}</p></details>{% endmacro %}
+{% block title %}{{ _('Bilançolar · Borsa Radar') }}{% endblock %}
+{% macro simple(text) %}<details class="explain"><summary>{{ _('Daha basit anlat') }}</summary><p>{{ text }}</p></details>{% endmacro %}
 {% block content %}
 <style>
   .earn-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
@@ -20,12 +20,12 @@
 </style>
 <div class="pf-head">
   <div>
-    <h1 style="margin-bottom:2px">Bilançolar</h1>
-    <p class="lede">Portföyündeki ve izleme listendeki hisselerin önümüzdeki {{ u.days }} gündeki bilanço açıklamaları; önce portföyündekiler.</p>
+    <h1 style="margin-bottom:2px">{{ _('Bilançolar') }}</h1>
+    <p class="lede">{{ _('Portföyündeki ve izleme listendeki hisselerin önümüzdeki {0} gündeki bilanço açıklamaları; önce portföyündekiler.', u.days) }}</p>
   </div>
   <div class="stamp">
-    <div class="tabs">{% for d in [7, 14, 30] %}<a href="/bilancolar?days={{ d }}" class="{{ 'active' if u.days == d }}">{{ d }} gün</a>{% endfor %}</div>
-    <span>{{ u.n }} hisse tarandı · {{ u.built_at.strftime('%d.%m %H:%M') }}</span>
+    <div class="tabs">{% for d in [7, 14, 30] %}<a href="/bilancolar?days={{ d }}" class="{{ 'active' if u.days == d }}">{{ _('{0} gün', d) }}</a>{% endfor %}</div>
+    <span>{{ _('{0} hisse tarandı · {1}', u.n, u.built_at.strftime('%d.%m %H:%M')) }}</span>
   </div>
 </div>
 
@@ -33,44 +33,44 @@
 {% macro card(b) %}{% set n = b.next %}{% set im = b.implied %}{% set st = b.stats %}{% set ex = b.exposure %}{% set e = b.est %}
 <a class="earn-card {{ 'held' if b.held }}" href="/h/{{ b.symbol }}/bilanco">
   <div class="top">
-    <div><span class="sym">{{ b.symbol }}</span> {% if b.held %}<span class="badge">portföyde</span>{% endif %}
-      {% if b.ctx.card %}<span class="badge {{ b.ctx.card.tone }}">karne {{ b.ctx.card.overall|round|int }}</span>{% endif %}</div>
-    <div class="when"><b>{{ earn.day_tr(n.date) }}</b><br><span class="xs muted">{{ n.timing_tr }}{% if n.days_to == 0 %} · bugün{% elif n.days_to == 1 %} · yarın{% else %} · {{ n.days_to }} gün{% endif %}</span></div>
+    <div><span class="sym">{{ b.symbol }}</span> {% if b.held %}<span class="badge">{{ _('portföyde') }}</span>{% endif %}
+      {% if b.ctx.card %}<span class="badge {{ b.ctx.card.tone }}">{{ _('karne {0}', b.ctx.card.overall|round|int) }}</span>{% endif %}</div>
+    <div class="when"><b>{{ earn.day_tr(n.date) }}</b><br><span class="xs muted">{{ n.timing_tr }}{% if n.days_to == 0 %} {{ _('· bugün') }}{% elif n.days_to == 1 %} {{ _('· yarın') }}{% else %} {{ _('· {0} gün', n.days_to) }}{% endif %}</span></div>
   </div>
   <div class="nums">
-    <div><span class="lbl">EPS bekl.</span><b>{% if e.eps is not none %}{{ tn(e.eps) }}${% elif n.eps is not none %}{{ tn(n.eps) }}${% else %}—{% endif %}</b></div>
-    <div><span class="lbl">Opsiyon ~</span><b>{% if im %}±%{{ tn(im.pct, 1) }}{% else %}<span class="muted">—</span>{% endif %}</b></div>
-    <div><span class="lbl">Geçmiş ort.</span><b>{% if st.n_moves %}±%{{ tn(st.avg_abs, 1) }}{% else %}—{% endif %}</b></div>
+    <div><span class="lbl">{{ _('EPS bekl.') }}</span><b>{% if e.eps is not none %}{{ tn(e.eps) }}${% elif n.eps is not none %}{{ tn(n.eps) }}${% else %}—{% endif %}</b></div>
+    <div><span class="lbl">{{ _('Opsiyon ~') }}</span><b>{% if im %}±{{ pc(im.pct, 1) }}{% else %}<span class="muted">—</span>{% endif %}</b></div>
+    <div><span class="lbl">{{ _('Geçmiş ort.') }}</span><b>{% if st.n_moves %}±{{ pc(st.avg_abs, 1) }}{% else %}—{% endif %}</b></div>
   </div>
   <div class="foot">
-    {% if st.eps_n %}aşım {{ st.beats }}/{{ st.eps_n }} · {{ st.up }}↑ {{ st.down }}↓{% endif %}
-    {% if e.rev_q and e.rev_q.direction %} · tahmin {{ e.rev_q.direction }}{% endif %}
-    {% if ex.held and ex.value %}<br>Pozisyon {{ ex.value|usd }}{% if ex.risk_implied is not none %} · <b class="warn">±{{ ex.risk_implied|usd }}</b> risk{% elif ex.risk_hist is not none %} · ±{{ ex.risk_hist|usd }} (geçmişe göre){% endif %}{% endif %}
-    {% if ex.options %}<br>{{ ex.options|length }} opsiyon pozisyonu · {{ ex.options_value|usd }}{% endif %}
-    {% if n.conflict %}<br><span class="warn">tarih farkı: {{ n.conflict|join(', ') }}</span>{% endif %}
+    {% if st.eps_n %}{{ _('aşım {0}/{1} · {2}↑ {3}↓', st.beats, st.eps_n, st.up, st.down) }}{% endif %}
+    {% if e.rev_q and e.rev_q.direction %} {{ _('· tahmin {0}', e.rev_q.direction) }}{% endif %}
+    {% if ex.held and ex.value %}<br>{{ _('Pozisyon {0}', ex.value|usd) }}{% if ex.risk_implied is not none %} · <b class="warn">±{{ ex.risk_implied|usd }}</b> {{ _('risk') }}{% elif ex.risk_hist is not none %} {{ _('· ±{0} (geçmişe göre)', ex.risk_hist|usd) }}{% endif %}{% endif %}
+    {% if ex.options %}<br>{{ _('{0} opsiyon pozisyonu · {1}', ex.options|length, ex.options_value|usd) }}{% endif %}
+    {% if n.conflict %}<br><span class="warn">{{ _('tarih farkı: {0}', n.conflict|join(', ')) }}</span>{% endif %}
   </div>
 </a>
 {% endmacro %}
 
 <section class="hsec">
-  <div class="sec-head"><h2>Portföyündekiler</h2><span class="stamp">mavi kenar = pozisyonun var</span></div>
+  <div class="sec-head"><h2>{{ _('Portföyündekiler') }}</h2><span class="stamp">{{ _('mavi kenar = pozisyonun var') }}</span></div>
   {% if held %}<div class="earn-cards">{% for b in held %}{{ card(b) }}{% endfor %}</div>
-  {% else %}<div class="empty">Önümüzdeki {{ u.days }} günde portföyündeki hisselerden bilanço açıklayan yok.</div>{% endif %}
+  {% else %}<div class="empty">{{ _('Önümüzdeki {0} günde portföyündeki hisselerden bilanço açıklayan yok.', u.days) }}</div>{% endif %}
 </section>
 
 <section class="hsec">
-  <div class="sec-head"><h2>İzleme listesi</h2></div>
+  <div class="sec-head"><h2>{{ _('İzleme listesi') }}</h2></div>
   {% if watch %}<div class="earn-cards">{% for b in watch %}{{ card(b) }}{% endfor %}</div>
-  {% else %}<div class="empty">Önümüzdeki {{ u.days }} günde izleme listesinden bilanço yok.</div>{% endif %}
+  {% else %}<div class="empty">{{ _('Önümüzdeki {0} günde izleme listesinden bilanço yok.', u.days) }}</div>{% endif %}
 </section>
-{{ simple("Opsiyon ~: rapordan hemen sonraki vadede opsiyonların fiyatladığı yaklaşık ± hareket (Yahoo, gecikmeli; bu sayfa hız için son kaydedilen zinciri kullanır, hisseye tıklayınca güncellenir). Geçmiş ort.: son raporlarda hissenin ilk seanstaki ortalama mutlak hareketi. Risk: pozisyon değerin × opsiyonların beklediği hareket = rapor gecesi kâğıt üzerinde oynayabilecek tutar.") }}
+{{ simple(_("Opsiyon ~: rapordan hemen sonraki vadede opsiyonların fiyatladığı yaklaşık ± hareket (Yahoo, gecikmeli; bu sayfa hız için son kaydedilen zinciri kullanır, hisseye tıklayınca güncellenir). Geçmiş ort.: son raporlarda hissenin ilk seanstaki ortalama mutlak hareketi. Risk: pozisyon değerin × opsiyonların beklediği hareket = rapor gecesi kâğıt üzerinde oynayabilecek tutar.")) }}
 
 {% if u.recent %}<section class="panel hsec">
-  <div class="sec-head"><h2>Son raporlar · ne değişti</h2><span class="stamp">son 10 gün</span></div>
+  <div class="sec-head"><h2>{{ _('Son raporlar · ne değişti') }}</h2><span class="stamp">{{ _('son 10 gün') }}</span></div>
   <div class="table-scroll"><table class="compact nw">
-    <tr><th>Hisse</th><th>Rapor</th><th class="num">EPS / bekl.</th><th class="num">Sürpriz</th><th class="num">Açılış</th><th class="num">İlk seans</th><th class="num">Ertesi gün</th><th class="num">Tahmin (7g)</th></tr>
+    <tr><th>{{ _('Hisse') }}</th><th>{{ _('Rapor') }}</th><th class="num">{{ _('EPS / bekl.') }}</th><th class="num">{{ _('Sürpriz') }}</th><th class="num">{{ _('Açılış') }}</th><th class="num">{{ _('İlk seans') }}</th><th class="num">{{ _('Ertesi gün') }}</th><th class="num">{{ _('Tahmin (7g)') }}</th></tr>
     {% for b in u.recent %}{% set p = b.post %}{% set r = p.reaction %}<tr>
-      <td><a href="/h/{{ b.symbol }}/bilanco"><b>{{ b.symbol }}</b></a>{% if b.held %} <span class="xs muted">portföyde</span>{% endif %}</td>
+      <td><a href="/h/{{ b.symbol }}/bilanco"><b>{{ b.symbol }}</b></a>{% if b.held %} <span class="xs muted">{{ _('portföyde') }}</span>{% endif %}</td>
       <td>{{ earn.day_tr(p.date) }} <span class="xs muted">{{ p.timing_tr }}</span></td>
       <td class="num">{{ tn(p.eps_act) }} / {{ tn(p.eps_est) }}</td><td class="num {{ p.surprise|sgn }}">{{ tp(p.surprise) }}</td>
       <td class="num {{ (r.gap_pct if r else none)|sgn }}">{{ tp(r.gap_pct) if r else '—' }}</td>
@@ -82,9 +82,9 @@
 </section>{% endif %}
 
 {% if u.later %}<section class="panel hsec">
-  <div class="sec-head"><h2>Daha sonra</h2></div>
+  <div class="sec-head"><h2>{{ _('Daha sonra') }}</h2></div>
   <div class="table-scroll"><table class="compact nw">
-    <tr><th>Tarih</th><th>Hisse</th><th>Saat</th><th class="num">EPS bekl.</th><th class="num">Geçmiş ort.</th><th class="num">Pozisyon</th></tr>
+    <tr><th>{{ _('Tarih') }}</th><th>{{ _('Hisse') }}</th><th>{{ _('Saat') }}</th><th class="num">{{ _('EPS bekl.') }}</th><th class="num">{{ _('Geçmiş ort.') }}</th><th class="num">{{ _('Pozisyon') }}</th></tr>
     {% for b in u.later %}<tr><td>{{ earn.day_tr(b.next.date) }} <span class="xs muted">{{ b.next.date[:4] }}</span></td>
       <td><a href="/h/{{ b.symbol }}/bilanco"><b>{{ b.symbol }}</b></a></td><td class="xs">{{ b.next.timing_tr }}</td>
       <td class="num">{% if b.est.eps is not none %}{{ tn(b.est.eps) }}{% elif b.next.eps is not none %}{{ tn(b.next.eps) }}{% else %}—{% endif %}</td>
@@ -92,5 +92,5 @@
       <td class="num">{{ b.exposure.value|usd if b.exposure.held else '' }}</td></tr>{% endfor %}
   </table></div>
 </section>{% endif %}
-{% if u.unknown %}<div class="missing" style="margin-top:10px">Tarihi doğrulanamayan: {{ u.unknown|join(', ') }}</div>{% endif %}
+{% if u.unknown %}<div class="missing" style="margin-top:10px">{{ _('Tarihi doğrulanamayan: {0}', u.unknown|join(', ')) }}</div>{% endif %}
 {% endblock %}

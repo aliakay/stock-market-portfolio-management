@@ -9,6 +9,7 @@ from datetime import date
 from .. import db
 from ..util import iso, sha, utcnow
 from .sec import _get, cik_for
+from ..i18n import _tr
 
 log = logging.getLogger(__name__)
 
@@ -166,18 +167,18 @@ def _new_quarter_event(sym: str, end: str) -> None:
     if not t:
         return
     r = t[0]
-    parts = [f"gelir {_fmt_usd(r['revenue'])}" + (f" ({r['rev_yoy']:+.0f}% YoY)" if r["rev_yoy"] is not None else ""),
-             f"net kâr {_fmt_usd(r['net_income'])}"]
+    parts = [_tr("gelir {0}", _fmt_usd(r['revenue'])) + (f" ({r['rev_yoy']:+.0f}% YoY)" if r["rev_yoy"] is not None else ""),
+             _tr("net kâr {0}", _fmt_usd(r['net_income']))]
     if r["eps_diluted"] is not None:
         parts.append(f"EPS {r['eps_diluted']:.2f}")
     if r["gross_margin"] is not None:
-        parts.append(f"brüt marj %{r['gross_margin']:.1f}")
+        parts.append(_tr("brüt marj %{0:.1f}", r['gross_margin']))
     if r["shares_qoq"] is not None:
-        parts.append(f"hisse sayısı {r['shares_qoq']:+.1f}% QoQ")
+        parts.append(_tr("hisse sayısı {0:+.1f}% QoQ", r['shares_qoq']))
     imp = 4 if (r["shares_qoq"] or 0) >= 5 else 3
     db.insert_event(
-        type="filing", source="SEC XBRL", symbol=sym, title=f"{sym}: çeyrek finansalları ({end}) — " + ", ".join(parts),
-        body=f"Resmi XBRL verisi. Son çeyrekler: {t}", url=f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={sym}&type=10-Q",
+        type="filing", source="SEC XBRL", symbol=sym, title=_tr("{0}: çeyrek finansalları ({1}) — ", sym, end) + ", ".join(parts),
+        body=_tr("Resmi XBRL verisi. Son çeyrekler: {0}", t), url=f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={sym}&type=10-Q",
         published_at=iso(utcnow()), dedupe_key=sha("xbrl", sym, end), status="pending", importance=imp,
         extra={"period_end": end, "revenue": r["revenue"], "rev_yoy": r["rev_yoy"], "net_income": r["net_income"],
                "eps_diluted": r["eps_diluted"], "shares_qoq": r["shares_qoq"]},

@@ -28,6 +28,7 @@ from datetime import date, timedelta
 
 from . import config, db, prices
 from .util import parse_dt, utcnow, utcnow_iso, iso
+from .i18n import N_, _tr
 
 log = logging.getLogger(__name__)
 EPS = 1e-9
@@ -36,8 +37,8 @@ ASSETS = ("stock", "etf", "option", "crypto")
 CASH_KINDS = ("deposit", "withdrawal", "dividend", "interest", "fee", "transfer_in", "transfer_out", "adjustment")
 EXTERNAL_KINDS = {"deposit", "withdrawal", "transfer_in", "transfer_out"}
 KIND_SIGN = {"deposit": 1, "withdrawal": -1, "dividend": 1, "interest": 1, "fee": -1, "transfer_in": 1, "transfer_out": -1}
-KIND_TR = {"deposit": "Para yatırma", "withdrawal": "Para çekme", "dividend": "Temettü", "interest": "Faiz",
-           "fee": "Ücret", "transfer_in": "Transfer (giriş)", "transfer_out": "Transfer (çıkış)", "adjustment": "Düzeltme"}
+KIND_TR = {"deposit": N_("Para yatırma"), "withdrawal": N_("Para çekme"), "dividend": N_("Temettü"), "interest": N_("Faiz"),
+           "fee": N_("Ücret"), "transfer_in": N_("Transfer (giriş)"), "transfer_out": N_("Transfer (çıkış)"), "adjustment": N_("Düzeltme")}
 OCC = re.compile(r"^([A-Z.]{1,6})(\d{2})(\d{2})(\d{2})([CP])(\d{8})$")
 
 
@@ -84,16 +85,16 @@ def resolve_sub(sub) -> dict:
     if r is None and isinstance(sub, str):
         r = db.query_one("SELECT * FROM subportfolios WHERE upper(code) = ? OR lower(name) = ?", (sub.upper(), sub.lower()))
     if r is None:
-        raise LedgerError(f"alt portföy bulunamadı: {sub}")
+        raise LedgerError(_tr("alt portföy bulunamadı: {0}", sub))
     return dict(r)
 
 
 def add_sub(code: str, name: str, color: str | None = None) -> int:
     code = code.strip().upper()
     if not re.fullmatch(r"[A-Z0-9]{1,6}", code):
-        raise LedgerError("kod 1-6 harf/rakam olmalı (örn. P3)")
+        raise LedgerError(_tr("kod 1-6 harf/rakam olmalı (örn. P3)"))
     if db.query_one("SELECT 1 FROM subportfolios WHERE code = ?", (code,)):
-        raise LedgerError(f"{code} zaten var")
+        raise LedgerError(_tr("{0} zaten var", code))
     n = db.query_one("SELECT COALESCE(MAX(sort), -1) + 1 n FROM subportfolios")["n"]
     sid = db.execute("INSERT INTO subportfolios(code, name, color, sort, created_at) VALUES (?,?,?,?,?)",
                      (code, name.strip() or code, color, n, utcnow_iso()))
@@ -118,21 +119,21 @@ def add_trade(*, side: str, symbol: str, qty: float, price: float, sub, ts: str 
     side = side.upper().strip()
     symbol = symbol.upper().strip().replace(" ", "")
     if side not in SIDES:
-        raise LedgerError("yön BUY veya SELL olmalı")
+        raise LedgerError(_tr("yön BUY veya SELL olmalı"))
     if not symbol:
-        raise LedgerError("sembol boş")
+        raise LedgerError(_tr("sembol boş"))
     qty, price, fees = float(qty), float(price), float(fees or 0)
     if qty <= 0 or price < 0 or fees < 0:
-        raise LedgerError("adet > 0, fiyat ve ücret ≥ 0 olmalı")
+        raise LedgerError(_tr("adet > 0, fiyat ve ücret ≥ 0 olmalı"))
     occ = parse_occ(symbol)
     asset = (asset or ("option" if occ else "crypto" if symbol.endswith(("-USD", "-EUR")) else "stock")).lower()
     if asset not in ASSETS:
-        raise LedgerError(f"varlık türü {ASSETS} içinden olmalı")
+        raise LedgerError(_tr("varlık türü {0} içinden olmalı", ASSETS))
     if multiplier is None:
         multiplier = 100.0 if asset == "option" else 1.0
     when = parse_dt(ts) if ts else utcnow()
     if when is None:
-        raise LedgerError(f"tarih okunamadı: {ts}")
+        raise LedgerError(_tr("tarih okunamadı: {0}", ts))
     s = resolve_sub(sub)
     with db.tx() as c:
         if ext_id and c.execute("SELECT 1 FROM trades WHERE ext_id = ?", (ext_id,)).fetchone():
@@ -155,13 +156,13 @@ def add_cash(*, kind: str, amount: float, sub, ts: str | None = None, currency: 
     """Insert a cash flow. Amount is signed by `kind` unless `signed=True` (then taken as-is)."""
     kind = kind.lower().strip()
     if kind not in CASH_KINDS:
-        raise LedgerError(f"tür {CASH_KINDS} içinden olmalı")
+        raise LedgerError(_tr("tür {0} içinden olmalı", CASH_KINDS))
     amount = float(amount)
     if not signed and kind in KIND_SIGN:
         amount = abs(amount) * KIND_SIGN[kind]
     when = parse_dt(ts) if ts else utcnow()
     if when is None:
-        raise LedgerError(f"tarih okunamadı: {ts}")
+        raise LedgerError(_tr("tarih okunamadı: {0}", ts))
     s = resolve_sub(sub)
     with db.tx() as c:
         if ext_id and c.execute("SELECT 1 FROM cash_flows WHERE ext_id = ?", (ext_id,)).fetchone():
@@ -180,7 +181,7 @@ def add_cash(*, kind: str, amount: float, sub, ts: str | None = None, currency: 
 def transfer(amount: float, from_sub, to_sub, ts: str | None = None, note: str | None = None) -> None:
     a, b = resolve_sub(from_sub), resolve_sub(to_sub)
     if a["id"] == b["id"]:
-        raise LedgerError("aynı alt portföye transfer olmaz")
+        raise LedgerError(_tr("aynı alt portföye transfer olmaz"))
     add_cash(kind="transfer_out", amount=amount, sub=a, ts=ts, note=note or f"→ {b['code']}")
     add_cash(kind="transfer_in", amount=amount, sub=b, ts=ts, note=note or f"← {a['code']}")
 
@@ -188,7 +189,7 @@ def transfer(amount: float, from_sub, to_sub, ts: str | None = None, note: str |
 def update_trade(trade_id: int, *, sub=None, note: str | None = None) -> None:
     t = db.query_one("SELECT * FROM trades WHERE id = ?", (trade_id,))
     if not t:
-        raise LedgerError("işlem bulunamadı")
+        raise LedgerError(_tr("işlem bulunamadı"))
     sub_id = resolve_sub(sub)["id"] if sub not in (None, "") else t["sub_id"]
     db.execute("UPDATE trades SET sub_id = ?, note = ? WHERE id = ?",
                (sub_id, t["note"] if note is None else (note.strip() or None), trade_id))
@@ -313,7 +314,7 @@ def _build() -> Ledger:
             return 1.0
         v = closes.get(sym) and closes[sym].at(day)
         if v is None:
-            warnings.append(f"{currency} kuru yok ({day}); 1 kabul edildi")
+            warnings.append(_tr("{0} kuru yok ({1}); 1 kabul edildi", currency, day))
             return 1.0
         return v
 
@@ -378,7 +379,7 @@ def _build() -> Ledger:
                 p.trip["max_cost"] = max(p.trip.get("max_cost", 0.0), p.cost)
             else:
                 if q > p.qty + 1e-6:
-                    warnings.append(f"{sym}: {day} tarihinde eldekinden fazla satış ({q:g} > {p.qty:g}); fazlası yok sayıldı")
+                    warnings.append(_tr("{0}: {1} tarihinde eldekinden fazla satış ({2:g} > {3:g}); fazlası yok sayıldı", sym, day, q, p.qty))
                     scale = (p.qty / q) if q else 0
                     q, gross, fee = p.qty, gross * scale, fee * scale
                 if q > EPS:
@@ -523,8 +524,8 @@ def _start_index(rows: list[dict], period: str) -> int | None:
     return j if j is not None else 0
 
 
-PERIODS = [("day", "Günlük"), ("week", "Hafta (5 işlem günü)"), ("mtd", "Ay başından"), ("m1", "Son 1 ay"),
-           ("ytd", "Yıl başından"), ("y1", "Son 1 yıl"), ("all", "Tüm zamanlar")]
+PERIODS = [("day", N_("Günlük")), ("week", N_("Hafta (5 işlem günü)")), ("mtd", N_("Ay başından")), ("m1", N_("Son 1 ay")),
+           ("ytd", N_("Yıl başından")), ("y1", N_("Son 1 yıl")), ("all", N_("Tüm zamanlar"))]
 
 
 def _bench(led: Ledger, d0: str, d1: str) -> dict[str, float | None]:
@@ -749,10 +750,10 @@ def headline(perf: dict | None = None) -> str | None:
     m = perf.get("periods", {}).get("mtd")
     if not w or w["pct"] is None:
         return None
-    word = "yukarıda" if w["pct"] >= 0 else "aşağıda"
-    s = f"Portföy bu hafta %{abs(w['pct']):.2f} {word}"
+    word = _tr("yukarıda") if w["pct"] >= 0 else _tr("aşağıda")
+    s = _tr("Portföy bu hafta %{0:.2f} {1}", abs(w['pct']), word)
     spx = (m or {}).get("bench", {}).get("SPX")
     if m and m["pct"] is not None and spx is not None:
         diff = m["pct"] - spx
-        s += f"; ay başından beri %{m['pct']:+.2f} ile SPX'in {abs(diff):.1f} puan {'önünde' if diff >= 0 else 'gerisinde'}"
+        s += _tr("; ay başından beri %{0:+.2f} ile SPX'in {1:.1f} puan {2}", m['pct'], abs(diff), 'önünde' if diff >= 0 else 'gerisinde')
     return s + "."

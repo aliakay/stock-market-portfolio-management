@@ -28,6 +28,7 @@ import numpy as np
 
 from . import config, db, frames, ideas
 from .util import utcnow_iso
+from .i18n import N_, _tr
 
 log = logging.getLogger(__name__)
 
@@ -54,74 +55,74 @@ class Field:
 
 
 FIELDS: list[Field] = [
-    Field("mcap", "Piyasa değeri", "Genel", "B$", hint="milyar $"),
-    Field("price", "Fiyat", "Genel", "$"),
-    Field("dvol", "Günlük işlem hacmi", "Genel", "M$", hint="20 günlük ortalama, milyon $"),
-    Field("rev_yoy", "Gelir büyümesi", "Büyüme", "%", hint="son çeyrek, geçen yılın aynı çeyreğine göre"),
-    Field("ni_yoy", "Net kâr büyümesi", "Büyüme", "%", hint="son çeyrek, yıllık (geçen yıl kârdaysa)"),
-    Field("rev_ttm", "Yıllık gelir", "Büyüme", "M$", hint="son dört çeyrek, milyon $"),
-    Field("gm", "Brüt marj", "Kârlılık", "%", hint="son çeyrek"),
-    Field("om", "Faaliyet marjı", "Kârlılık", "%", hint="son dört çeyrek"),
-    Field("nm", "Net marj", "Kârlılık", "%", hint="son dört çeyrek"),
-    Field("fscore", "F-skoru (7 test)", "Kârlılık", "", "1", hint="finansal iyileşme testleri, 0–7"),
-    Field("q_be", "Başa başa kalan çeyrek", "Kârlılık", "", hint="zarar küçülme hızı sürerse"),
-    Field("dil", "Hisse sayısı artışı", "Kârlılık", "%", hint="yıllık seyrelme"),
-    Field("ps", "Fiyat / satış", "Değerleme", "x"),
-    Field("pe", "Fiyat / kazanç", "Değerleme", "x", hint="yalnız kârlı şirketler"),
-    Field("cash_pct", "Nakit / piyasa değeri", "Değerleme", "%"),
-    Field("chg1", "Günlük değişim", "Teknik", "%"),
-    Field("r1m", "1 ay getiri", "Teknik", "%"),
-    Field("r3m", "3 ay getiri", "Teknik", "%"),
-    Field("r6m", "6 ay getiri", "Teknik", "%"),
-    Field("r12m", "12 ay getiri", "Teknik", "%"),
-    Field("rs6", "S&P 500'e göre (6 ay)", "Teknik", "%", hint="puan farkı"),
-    Field("rsi", "RSI (14)", "Teknik", "", "1"),
-    Field("d50", "50 günlük ortalamaya uzaklık", "Teknik", "%"),
-    Field("d200", "200 günlük ortalamaya uzaklık", "Teknik", "%"),
-    Field("off_hi", "52 hafta zirvesine uzaklık", "Teknik", "%", hint="0 = zirvede, −30 = zirvenin %30 altında"),
-    Field("off_lo", "52 hafta dibinden uzaklık", "Teknik", "%"),
-    Field("atr", "Günlük oynaklık (ATR)", "Teknik", "%"),
-    Field("relvol", "Göreli hacim", "Teknik", "x", hint="bugünkü hacim / 20 günlük ortalama"),
-    Field("beta", "Beta (S&P 500'e göre)", "Risk", "r", hint="son 1 yıl, günlük; 1 = piyasa kadar oynar, 0,5 = yarısı kadar"),
-    Field("pcorr", "Portföyümle korelasyon", "Risk", "r",
-          hint="son 1 yıl, günlük getiriler, bugünkü ağırlıklarla; 0'a yakın = bağımsız, eksi = ters yönde"),
+    Field("mcap", N_("Piyasa değeri"), N_("Genel"), "B$", hint="milyar $"),
+    Field("price", N_("Fiyat"), N_("Genel"), "$"),
+    Field("dvol", N_("Günlük işlem hacmi"), N_("Genel"), "M$", hint=N_("20 günlük ortalama, milyon $")),
+    Field("rev_yoy", N_("Gelir büyümesi"), N_("Büyüme"), "%", hint=N_("son çeyrek, geçen yılın aynı çeyreğine göre")),
+    Field("ni_yoy", N_("Net kâr büyümesi"), N_("Büyüme"), "%", hint=N_("son çeyrek, yıllık (geçen yıl kârdaysa)")),
+    Field("rev_ttm", N_("Yıllık gelir"), N_("Büyüme"), "M$", hint=N_("son dört çeyrek, milyon $")),
+    Field("gm", N_("Brüt marj"), N_("Kârlılık"), "%", hint=N_("son çeyrek")),
+    Field("om", N_("Faaliyet marjı"), N_("Kârlılık"), "%", hint=N_("son dört çeyrek")),
+    Field("nm", N_("Net marj"), N_("Kârlılık"), "%", hint=N_("son dört çeyrek")),
+    Field("fscore", N_("F-skoru (7 test)"), N_("Kârlılık"), "", "1", hint=N_("finansal iyileşme testleri, 0–7")),
+    Field("q_be", N_("Başa başa kalan çeyrek"), N_("Kârlılık"), "", hint=N_("zarar küçülme hızı sürerse")),
+    Field("dil", N_("Hisse sayısı artışı"), N_("Kârlılık"), "%", hint=N_("yıllık seyrelme")),
+    Field("ps", N_("Fiyat / satış"), N_("Değerleme"), "x"),
+    Field("pe", N_("Fiyat / kazanç"), N_("Değerleme"), "x", hint=N_("yalnız kârlı şirketler")),
+    Field("cash_pct", N_("Nakit / piyasa değeri"), N_("Değerleme"), "%"),
+    Field("chg1", N_("Günlük değişim"), N_("Teknik"), "%"),
+    Field("r1m", N_("1 ay getiri"), N_("Teknik"), "%"),
+    Field("r3m", N_("3 ay getiri"), N_("Teknik"), "%"),
+    Field("r6m", N_("6 ay getiri"), N_("Teknik"), "%"),
+    Field("r12m", N_("12 ay getiri"), N_("Teknik"), "%"),
+    Field("rs6", N_("S&P 500'e göre (6 ay)"), N_("Teknik"), "%", hint=N_("puan farkı")),
+    Field("rsi", "RSI (14)", N_("Teknik"), "", "1"),
+    Field("d50", N_("50 günlük ortalamaya uzaklık"), N_("Teknik"), "%"),
+    Field("d200", N_("200 günlük ortalamaya uzaklık"), N_("Teknik"), "%"),
+    Field("off_hi", N_("52 hafta zirvesine uzaklık"), N_("Teknik"), "%", hint=N_("0 = zirvede, −30 = zirvenin %30 altında")),
+    Field("off_lo", N_("52 hafta dibinden uzaklık"), N_("Teknik"), "%"),
+    Field("atr", N_("Günlük oynaklık (ATR)"), N_("Teknik"), "%"),
+    Field("relvol", N_("Göreli hacim"), N_("Teknik"), "x", hint=N_("bugünkü hacim / 20 günlük ortalama")),
+    Field("beta", N_("Beta (S&P 500'e göre)"), "Risk", "r", hint=N_("son 1 yıl, günlük; 1 = piyasa kadar oynar, 0,5 = yarısı kadar")),
+    Field("pcorr", N_("Portföyümle korelasyon"), "Risk", "r",
+          hint=N_("son 1 yıl, günlük getiriler, bugünkü ağırlıklarla; 0'a yakın = bağımsız, eksi = ters yönde")),
 ]
 FIELD = {f.key: f for f in FIELDS}
-GROUPS = ["Genel", "Büyüme", "Kârlılık", "Değerleme", "Teknik", "Risk"]
+GROUPS = [N_("Genel"), N_("Büyüme"), N_("Kârlılık"), N_("Değerleme"), N_("Teknik"), "Risk"]
 BETA_DAYS = 252          # one year of daily returns
 BETA_MIN_OBS = 120       # fewer common days → no beta (recent listings)
 SORTABLE = set(FIELD) | {"symbol", "earn"}
 
-TREND_TR = {"guclu": "Güçlü trend (fiyat > 50g > 200g)", "yukari": "200 günlük ortalamanın üstünde", "asagi": "200 günlük ortalamanın altında"}
-PROFIT_TR = {"kar": "Kârlı (son dört çeyrek)", "zarar": "Zararda (son dört çeyrek)", "daralan": "Zararda ama zarar küçülüyor"}
-EARN_TR = {"7": "7 gün içinde", "14": "14 gün içinde", "30": "30 gün içinde"}
+TREND_TR = {"guclu": N_("Güçlü trend (fiyat > 50g > 200g)"), "yukari": N_("200 günlük ortalamanın üstünde"), "asagi": N_("200 günlük ortalamanın altında")}
+PROFIT_TR = {"kar": N_("Kârlı (son dört çeyrek)"), "zarar": N_("Zararda (son dört çeyrek)"), "daralan": N_("Zararda ama zarar küçülüyor")}
+EARN_TR = {"7": N_("7 gün içinde"), "14": N_("14 gün içinde"), "30": N_("30 gün içinde")}
 
 # presets: query parameters + what they are; `measured` = the rule has a backtest on /fikirler
 PRESETS: dict[str, dict] = {
-    "kara_yakin": {"name": "Kâra yaklaşanlar", "q": {"rule": "kara_yakin"}, "sort": "rev_yoy", "measured": True,
-                   "what": "Fikir listesinin “Kâra yaklaşan” kuralı: 3–4 çeyrektir zarar, zarar iki çeyrektir küçülüyor, gelir ≥ %15 büyüyor."},
-    "ilk_kar": {"name": "İlk kez kâra geçenler", "q": {"rule": "ilk_kar"}, "sort": "rev_yoy", "measured": True,
-                "what": "Fikir listesinin “İlk kâr” kuralı: üç çeyrek zarardan sonra ilk kârlı çeyrek, gelir ≥ %10 büyüyor."},
-    "canslim": {"name": "Hızlanan büyüme + güçlü trend", "q": {"rev_yoy_min": "25", "ni_yoy_min": "25", "accel": "1", "trend": "yukari", "off_hi_min": "-15"},
-                "sort": "rev_yoy", "what": "CANSLIM'in C ve A harflerine benzer: gelir ve kâr ≥ %25 büyüyor, büyüme hızlanıyor, hisse zirvesine yakın ve trendde."},
-    "momentum": {"name": "52 hafta zirvesine yakın momentum", "q": {"off_hi_min": "-5", "r6m_min": "20", "rs6_min": "10", "dvol_min": "10"},
-                 "sort": "rs6", "what": "Zirvesinin %5 yakınında, 6 ayda ≥ %20 yükselmiş ve S&P 500'ü ≥ 10 puan geçmiş, likit hisseler."},
-    "asiri_satis": {"name": "Aşırı satılmış kaliteli", "q": {"rsi_max": "30", "fscore_min": "5", "profit": "kar", "d200_min": "0"},
-                    "sort": "rsi", "dir": "asc", "what": "RSI 30'un altına inmiş ama hâlâ 200 günlük ortalamanın üstünde, kârlı ve finansalları iyileşen şirketler."},
-    "ucuz_buyuyen": {"name": "Ucuz ve büyüyen", "q": {"ps_max": "3", "rev_yoy_min": "20", "gm_min": "30"}, "sort": "rev_yoy",
-                     "what": "Satışlarının 3 katından ucuz, geliri ≥ %20 büyüyen ve brüt marjı ≥ %30 olan şirketler."},
-    "deger_kalite": {"name": "Değer + kalite", "q": {"pe_max": "15", "fscore_min": "6", "nm_min": "10"}, "sort": "pe", "dir": "asc",
-                     "what": "F/K ≤ 15, net marj ≥ %10 ve F-skoru ≥ 6: ucuz ve finansalı güçlenen kârlı şirketler."},
-    "sert_dusen": {"name": "Sert düşen büyük şirketler", "q": {"mcap_min": "10", "off_hi_max": "-30"}, "sort": "off_hi", "dir": "asc",
-                   "what": "Piyasa değeri ≥ 10 milyar $ olup zirvesinin %30'dan fazla altına düşmüş şirketler. Ucuz mu, bozuk mu, ayrıca bakılmalı."},
-    "hacim": {"name": "Hacim patlaması", "q": {"relvol_min": "3", "dvol_min": "5"}, "sort": "relvol",
-              "what": "Bugünkü hacmi 20 günlük ortalamasının en az 3 katı olan likit hisseler: haber ya da büyük alıcı/satıcı izi."},
-    "dengeleyen": {"name": "Portföyümü dengeleyen düşük betalılar", "q": {"beta_max": "0,6", "pcorr_max": "0,2", "mcap_min": "10", "profit": "kar"},
+    "kara_yakin": {"name": N_("Kâra yaklaşanlar"), "q": {"rule": "kara_yakin"}, "sort": "rev_yoy", "measured": True,
+                   "what": N_("Fikir listesinin “Kâra yaklaşan” kuralı: 3–4 çeyrektir zarar, zarar iki çeyrektir küçülüyor, gelir ≥ %15 büyüyor.")},
+    "ilk_kar": {"name": N_("İlk kez kâra geçenler"), "q": {"rule": "ilk_kar"}, "sort": "rev_yoy", "measured": True,
+                "what": N_("Fikir listesinin “İlk kâr” kuralı: üç çeyrek zarardan sonra ilk kârlı çeyrek, gelir ≥ %10 büyüyor.")},
+    "canslim": {"name": N_("Hızlanan büyüme + güçlü trend"), "q": {"rev_yoy_min": "25", "ni_yoy_min": "25", "accel": "1", "trend": "yukari", "off_hi_min": "-15"},
+                "sort": "rev_yoy", "what": N_("CANSLIM'in C ve A harflerine benzer: gelir ve kâr ≥ %25 büyüyor, büyüme hızlanıyor, hisse zirvesine yakın ve trendde.")},
+    "momentum": {"name": N_("52 hafta zirvesine yakın momentum"), "q": {"off_hi_min": "-5", "r6m_min": "20", "rs6_min": "10", "dvol_min": "10"},
+                 "sort": "rs6", "what": N_("Zirvesinin %5 yakınında, 6 ayda ≥ %20 yükselmiş ve S&P 500'ü ≥ 10 puan geçmiş, likit hisseler.")},
+    "asiri_satis": {"name": N_("Aşırı satılmış kaliteli"), "q": {"rsi_max": "30", "fscore_min": "5", "profit": "kar", "d200_min": "0"},
+                    "sort": "rsi", "dir": "asc", "what": N_("RSI 30'un altına inmiş ama hâlâ 200 günlük ortalamanın üstünde, kârlı ve finansalları iyileşen şirketler.")},
+    "ucuz_buyuyen": {"name": N_("Ucuz ve büyüyen"), "q": {"ps_max": "3", "rev_yoy_min": "20", "gm_min": "30"}, "sort": "rev_yoy",
+                     "what": N_("Satışlarının 3 katından ucuz, geliri ≥ %20 büyüyen ve brüt marjı ≥ %30 olan şirketler.")},
+    "deger_kalite": {"name": N_("Değer + kalite"), "q": {"pe_max": "15", "fscore_min": "6", "nm_min": "10"}, "sort": "pe", "dir": "asc",
+                     "what": N_("F/K ≤ 15, net marj ≥ %10 ve F-skoru ≥ 6: ucuz ve finansalı güçlenen kârlı şirketler.")},
+    "sert_dusen": {"name": N_("Sert düşen büyük şirketler"), "q": {"mcap_min": "10", "off_hi_max": "-30"}, "sort": "off_hi", "dir": "asc",
+                   "what": N_("Piyasa değeri ≥ 10 milyar $ olup zirvesinin %30'dan fazla altına düşmüş şirketler. Ucuz mu, bozuk mu, ayrıca bakılmalı.")},
+    "hacim": {"name": N_("Hacim patlaması"), "q": {"relvol_min": "3", "dvol_min": "5"}, "sort": "relvol",
+              "what": N_("Bugünkü hacmi 20 günlük ortalamasının en az 3 katı olan likit hisseler: haber ya da büyük alıcı/satıcı izi.")},
+    "dengeleyen": {"name": N_("Portföyümü dengeleyen düşük betalılar"), "q": {"beta_max": "0,6", "pcorr_max": "0,2", "mcap_min": "10", "profit": "kar"},
                    "sort": "beta", "dir": "asc",
-                   "what": "Betası ≤ 0,6, portföyünle korelasyonu ≤ 0,2, piyasa değeri ≥ 10 milyar $ ve kârlı şirketler: "
-                           "portföyle birlikte düşme eğilimi düşük olanlar. Geçmiş 1 yılın ölçümü; beta ve korelasyon zamanla değişir."},
-    "bilanco": {"name": "Bilançosu yaklaşan büyüyenler", "q": {"earn": "14", "rev_yoy_min": "20"}, "sort": "earn", "dir": "asc",
-                "what": "14 gün içinde bilanço açıklayacak, geliri ≥ %20 büyüyen şirketler."},
+                   "what": N_("Betası ≤ 0,6, portföyünle korelasyonu ≤ 0,2, piyasa değeri ≥ 10 milyar $ ve kârlı şirketler: "
+                           "portföyle birlikte düşme eğilimi düşük olanlar. Geçmiş 1 yılın ölçümü; beta ve korelasyon zamanla değişir.")},
+    "bilanco": {"name": N_("Bilançosu yaklaşan büyüyenler"), "q": {"earn": "14", "rev_yoy_min": "20"}, "sort": "earn", "dir": "asc",
+                "what": N_("14 gün içinde bilanço açıklayacak, geliri ≥ %20 büyüyen şirketler.")},
 }
 
 
@@ -401,7 +402,7 @@ def run(refresh_prices: bool = True, fill_yahoo: bool = True, progress=None) -> 
                 }
     universe = sorted(listing or sec_cik)
     if progress:
-        progress(f"evren {len(universe)} hisse (Sharadar listesi {len(listing)}, SEC finansalı {len(fund)})")
+        progress(_tr("evren {0} hisse (Sharadar listesi {1}, SEC finansalı {2})", len(universe), len(listing), len(fund)))
     start = date.today() - timedelta(days=HISTORY_DAYS)
     if refresh_prices:
         prices.refresh(universe + [config.CALENDAR_SYMBOL], start=start)
@@ -434,7 +435,7 @@ def run(refresh_prices: bool = True, fill_yahoo: bool = True, progress=None) -> 
                 f = {**f, **{k: v for k, v in y.items() if v is not None or k not in f}}
                 n_yahoo += 1
                 if progress and n_yahoo % 100 == 0:
-                    progress(f"Yahoo çeyrek tabloları: {n_yahoo} şirket")
+                    progress(_tr("Yahoo çeyrek tabloları: {0} şirket", n_yahoo))
             elif y and y.get("shares"):
                 f = {**f, "shares": y["shares"], "shares_src": "yahoo"}
         r = {"symbol": s, "name": lst.get("name") or f.get("name_sec") or s, "sector": lst.get("sector"), "industry": lst.get("industry"),

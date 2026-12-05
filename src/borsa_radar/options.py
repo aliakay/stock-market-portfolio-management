@@ -11,6 +11,7 @@ import math
 from datetime import datetime
 
 from . import config, db, stockdata
+from .i18n import _tr
 
 R = 0.04  # risk-free used in Black-Scholes gamma
 
@@ -176,7 +177,7 @@ def score(o: dict | None, hv20: float | None) -> tuple[float | None, list[str]]:
     if o["pc_vol"] is not None:
         adj = max(-10, min(10, (1 - o["pc_vol"]) * 15))
         pts += adj
-        why.append(f"Put/Call hacim {o['pc_vol']:.2f}".replace(".", ","))
+        why.append(_tr("Put/Call hacim {0:.2f}", o['pc_vol']).replace(".", ","))
     pts += 8 if o["gex"] > 0 else -8
     why.append(f"Gamma {o['gamma_sign']}")
     if o["put_wall"] and o["call_wall"]:
@@ -189,10 +190,10 @@ def score(o: dict | None, hv20: float | None) -> tuple[float | None, list[str]]:
     if calls_u + puts_u > 0:
         tilt = (calls_u - puts_u) / (calls_u + puts_u)
         pts += tilt * 8
-        why.append("olağandışı akış " + ("call ağırlıklı" if tilt > 0 else "put ağırlıklı"))
+        why.append(_tr("olağandışı akış ") + (_tr("call ağırlıklı") if tilt > 0 else _tr("put ağırlıklı")))
     if o["atm_iv"] and hv20:
         prem = o["atm_iv"] / hv20
         if prem > 1.5:
             pts -= 5
-            why.append(f"IV/HV {prem:.1f} (korku primi)".replace(".", ","))
+            why.append(_tr("IV/HV {0:.1f} (korku primi)", prem).replace(".", ","))
     return round(max(0, min(100, pts)), 1), why

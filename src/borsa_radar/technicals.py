@@ -10,6 +10,7 @@ import math
 from datetime import date, timedelta
 
 from . import config, prices
+from .i18n import _tr
 
 
 def sma(xs: list[float], n: int) -> float | None:
@@ -119,7 +120,7 @@ def snapshot(symbol: str) -> dict | None:
     lows20 = min(b["low"] or b["close"] for b in bs[-20:])
     highs20 = max(b["high"] or b["close"] for b in bs[-20:])
     snap = {
-        "symbol": symbol.upper(), "as_of": bs[-1]["day"], "price": px, "source": "Yahoo günlük kapanış",
+        "symbol": symbol.upper(), "as_of": bs[-1]["day"], "price": px, "source": _tr("Yahoo günlük kapanış"),
         "chg_1d": ret(closes, 1), "chg_5d": ret(closes, 5), "chg_20d": ret(closes, 20), "chg_63d": ret(closes, 63),
         "chg_252d": ret(closes, 252),
         "sma20": s20, "sma50": s50, "sma200": s200, "ema21": e21,
@@ -156,9 +157,9 @@ def trend_score(s: dict) -> float:
 
 def trend_label(s: dict) -> str:
     if s["above20"] and s["above50"] and s["above200"]:
-        return "Güçlü yükseliş trendi" if s["golden"] else "Toparlanan trend"
+        return _tr("Güçlü yükseliş trendi") if s["golden"] else _tr("Toparlanan trend")
     if s["above200"] and not s["above50"]:
-        return "Uzun vadede yukarı, kısa vadede düzeltme"
+        return _tr("Uzun vadede yukarı, kısa vadede düzeltme")
     if not s["above200"] and s["above50"]:
-        return "Dipten dönüş denemesi"
+        return _tr("Dipten dönüş denemesi")
     return "Düşüş trendi"

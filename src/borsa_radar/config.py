@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 from zoneinfo import ZoneInfo
+from .i18n import N_, _tr
 
 APP_DIR = Path(os.environ.get("BORSA_RADAR_HOME", Path(__file__).resolve().parents[2]))   # the repository folder
 DATA_DIR = APP_DIR / "data"
@@ -16,15 +17,31 @@ HERMES_ENV = Path.home() / ".hermes" / ".env"
 HERMES_BIN = os.environ.get("HERMES_BIN", str(Path.home() / ".local" / "bin" / "hermes"))
 
 
+def _env_value(raw: str) -> str:
+    """Value part of a KEY=value line: quotes keep everything inside them, otherwise ` # comment` is dropped."""
+    v = raw.strip()
+    if v[:1] in ('"', "'"):
+        end = v.find(v[0], 1)
+        if end != -1:
+            return v[1:end]
+    if v.startswith("#"):
+        return ""
+    for sep in (" #", "\t#"):
+        i = v.find(sep)
+        if i != -1:
+            v = v[:i]
+    return v.strip().strip('"').strip("'")
+
+
 def _read_env_file(path: Path) -> dict[str, str]:
     out: dict[str, str] = {}
     try:
-        for line in path.read_text().splitlines():
+        for line in path.read_text(encoding="utf-8").splitlines():
             line = line.strip()
             if not line or line.startswith("#") or "=" not in line:
                 continue
             k, v = line.split("=", 1)
-            out[k.strip()] = v.strip().strip('"').strip("'")
+            out[k.strip()] = _env_value(v)
     except OSError:
         pass
     return out
@@ -53,29 +70,29 @@ MARKET_INSTRUMENTS = {
     "QQQ": "Nasdaq 100",
     "IWM": "Russell 2000",
     "^VIX": "VIX",
-    "^TNX": "ABD 10Y faiz",
-    "DX-Y.NYB": "Dolar endeksi",
-    "CL=F": "Petrol (WTI)",
-    "GC=F": "Altın",
+    "^TNX": N_("ABD 10Y faiz"),
+    "DX-Y.NYB": N_("Dolar endeksi"),
+    "CL=F": N_("Petrol (WTI)"),
+    "GC=F": N_("Altın"),
 }
 
 # Portfolio: sub-portfolios seeded on first run (renamable in the UI) and benchmarks.
-DEFAULT_SUBPORTFOLIOS = [("P1", "Yatırım", "#3fb950"), ("P2", "Trade", "#58a6ff")]
+DEFAULT_SUBPORTFOLIOS = [("P1", N_("Yatırım"), "#3fb950"), ("P2", "Trade", "#58a6ff")]
 BENCHMARKS = {"^GSPC": "SPX", "^NDX": "NDX", "^IXIC": "IXIC"}
 CALENDAR_SYMBOL = "SPY"  # its stored bars define the trading-day calendar
 
 # Market regime / pulse / rotation universe (all via the shared daily bar store).
-INDEX_ETFS = {"SPY": "S&P 500", "RSP": "S&P 500 eşit ağırlık", "QQQ": "Nasdaq 100", "QQQE": "Nasdaq 100 eşit ağırlık",
+INDEX_ETFS = {"SPY": "S&P 500", "RSP": N_("S&P 500 eşit ağırlık"), "QQQ": "Nasdaq 100", "QQQE": N_("Nasdaq 100 eşit ağırlık"),
               "DIA": "Dow Jones 30", "IWM": "Russell 2000"}
-SECTOR_ETFS = {"XLK": "Teknoloji", "XLF": "Finans", "XLE": "Enerji", "XLV": "Sağlık", "XLI": "Sanayi",
-               "XLY": "İhtiyari tüketim", "XLP": "Temel tüketim", "XLU": "Kamu hizmetleri", "XLB": "Malzeme",
-               "XLRE": "Gayrimenkul", "XLC": "İletişim"}
-FACTOR_ETFS = {"MTUM": "Momentum", "QUAL": "Kalite", "VLUE": "Değer", "USMV": "Düşük oynaklık", "IWF": "Büyüme",
-               "IWD": "Değer (R1000)", "SMH": "Yarı iletken", "ARKK": "Yenilikçi büyüme", "SPHB": "Yüksek beta",
-               "SPLV": "Düşük volatilite"}
-MACRO_PROXIES = {"^VIX": "VIX", "^VIX3M": "VIX 3 ay", "^VXN": "VXN (Nasdaq oynaklık)", "^TNX": "ABD 10Y faiz",
-                 "^IRX": "ABD 3A faiz", "DX-Y.NYB": "Dolar endeksi", "GLD": "Altın", "USO": "Petrol",
-                 "HYG": "Yüksek getirili tahvil", "LQD": "Yatırım yapılabilir tahvil", "TLT": "20+Y Hazine",
+SECTOR_ETFS = {"XLK": N_("Teknoloji"), "XLF": N_("Finans"), "XLE": N_("Enerji"), "XLV": N_("Sağlık"), "XLI": N_("Sanayi"),
+               "XLY": N_("İhtiyari tüketim"), "XLP": N_("Temel tüketim"), "XLU": N_("Kamu hizmetleri"), "XLB": N_("Malzeme"),
+               "XLRE": N_("Gayrimenkul"), "XLC": N_("İletişim")}
+FACTOR_ETFS = {"MTUM": "Momentum", "QUAL": N_("Kalite"), "VLUE": N_("Değer"), "USMV": N_("Düşük oynaklık"), "IWF": N_("Büyüme"),
+               "IWD": N_("Değer (R1000)"), "SMH": N_("Yarı iletken"), "ARKK": N_("Yenilikçi büyüme"), "SPHB": N_("Yüksek beta"),
+               "SPLV": N_("Düşük volatilite")}
+MACRO_PROXIES = {"^VIX": "VIX", "^VIX3M": N_("VIX 3 ay"), "^VXN": N_("VXN (Nasdaq oynaklık)"), "^TNX": N_("ABD 10Y faiz"),
+                 "^IRX": N_("ABD 3A faiz"), "DX-Y.NYB": N_("Dolar endeksi"), "GLD": N_("Altın"), "USO": N_("Petrol"),
+                 "HYG": N_("Yüksek getirili tahvil"), "LQD": N_("Yatırım yapılabilir tahvil"), "TLT": "20+Y Hazine",
                  "BTC-USD": "Bitcoin"}
 # FMP / Yahoo sector name → SPDR sector ETF
 SECTOR_TO_ETF = {"Technology": "XLK", "Financial Services": "XLF", "Financials": "XLF", "Energy": "XLE",

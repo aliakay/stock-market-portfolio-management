@@ -29,27 +29,28 @@ from datetime import date, datetime, timedelta
 
 from . import config, db, hub, prices
 from .util import iso, tr_n, utcnow, utcnow_iso
+from .i18n import N_, _tr, render, render_deep, text_op
 
 log = logging.getLogger(__name__)
 
 RULES_VER = "v1"
 STANCES = {  # key: (label_tr, tone, rank) — higher rank = needs more attention
-    "alarm": ("Kural ihlali", "neg", 3), "sorgula": ("Tezi sorgula", "neg", 2), "izle": ("İzle", "warn", 1),
-    "saglam": ("Sağlam", "pos", 0), "veri_yok": ("Yetersiz veri", "neu", -1),
+    "alarm": (N_("Kural ihlali"), "neg", 3), "sorgula": (N_("Tezi sorgula"), "neg", 2), "izle": (N_("İzle"), "warn", 1),
+    "saglam": (N_("Sağlam"), "pos", 0), "veri_yok": (N_("Yetersiz veri"), "neu", -1),
 }
 PATTERNS = {  # (business, price) → (key, label)
-    ("guclu", "guclu"): ("ikisi_guclu", "Sağlam şirket, sağlam grafik"),
-    ("guclu", "orta"): ("sirket_guclu", "Sağlam şirket, kararsız grafik"),
-    ("guclu", "bozuk"): ("sirket_guclu_fiyat_zayif", "Sağlam şirket, bozuk grafik"),
-    ("orta", "guclu"): ("fiyat_guclu", "Ortalama şirket, güçlü grafik"),
-    ("orta", "orta"): ("karisik", "Karışık tablo"),
-    ("orta", "bozuk"): ("fiyat_zayif", "Ortalama şirket, bozuk grafik"),
-    ("zayif", "guclu"): ("sirket_zayif_fiyat_guclu", "Zayıf şirket, güçlü grafik"),
-    ("zayif", "orta"): ("sirket_zayif", "Zayıf şirket, kararsız grafik"),
-    ("zayif", "bozuk"): ("ikisi_zayif", "Zayıf şirket, bozuk grafik"),
-    ("bilinmiyor", "guclu"): ("sirket_bilinmiyor_fiyat_guclu", "Şirket verisi eksik, güçlü grafik"),
-    ("bilinmiyor", "orta"): ("sirket_bilinmiyor", "Şirket verisi eksik, kararsız grafik"),
-    ("bilinmiyor", "bozuk"): ("sirket_bilinmiyor_fiyat_zayif", "Şirket verisi eksik, bozuk grafik"),
+    ("guclu", "guclu"): ("ikisi_guclu", N_("Sağlam şirket, sağlam grafik")),
+    ("guclu", "orta"): ("sirket_guclu", N_("Sağlam şirket, kararsız grafik")),
+    ("guclu", "bozuk"): ("sirket_guclu_fiyat_zayif", N_("Sağlam şirket, bozuk grafik")),
+    ("orta", "guclu"): ("fiyat_guclu", N_("Ortalama şirket, güçlü grafik")),
+    ("orta", "orta"): ("karisik", N_("Karışık tablo")),
+    ("orta", "bozuk"): ("fiyat_zayif", N_("Ortalama şirket, bozuk grafik")),
+    ("zayif", "guclu"): ("sirket_zayif_fiyat_guclu", N_("Zayıf şirket, güçlü grafik")),
+    ("zayif", "orta"): ("sirket_zayif", N_("Zayıf şirket, kararsız grafik")),
+    ("zayif", "bozuk"): ("ikisi_zayif", N_("Zayıf şirket, bozuk grafik")),
+    ("bilinmiyor", "guclu"): ("sirket_bilinmiyor_fiyat_guclu", N_("Şirket verisi eksik, güçlü grafik")),
+    ("bilinmiyor", "orta"): ("sirket_bilinmiyor", N_("Şirket verisi eksik, kararsız grafik")),
+    ("bilinmiyor", "bozuk"): ("sirket_bilinmiyor_fiyat_zayif", N_("Şirket verisi eksik, bozuk grafik")),
 }
 
 # ── thresholds (named so changers and tests use the same numbers) ──
@@ -81,8 +82,8 @@ NEXT_DAYS = 30           # days: dated catalysts listed in "next"
 AGENDA_SORGULA = 2       # 'sorgula' names listed one by one on the agenda; the rest are grouped
 COMMENT_TTL = 7          # days a model comment may be reused while the fingerprint is unchanged
 EXIT_KINDS = {"price_below", "loss_pct", "karne_below", "rev_growth_below", "dilution_above", "regime_below", "deadline"}
-FLAG_TR = {"sulandirma": "hisse sayısı artıyor (sulandırma)", "iceriden_satis": "yoğun içeriden satış", "haber_negatif": "haber tonu negatif",
-           "tez_gozden_gecirme": "tez gözden geçirme tarihi geldi", "rejim_beta": "risk-off rejimde yüksek beta"}
+FLAG_TR = {"sulandirma": N_("hisse sayısı artıyor (sulandırma)"), "iceriden_satis": N_("yoğun içeriden satış"), "haber_negatif": N_("haber tonu negatif"),
+           "tez_gozden_gecirme": N_("tez gözden geçirme tarihi geldi"), "rejim_beta": N_("risk-off rejimde yüksek beta")}
 ALLOW_NUMS = {"0", "1", "2", "3", "5", "7", "14", "20", "30", "50", "100", "200"}
 BANNED = re.compile(r"\b(al|alın|alabilirsin|sat|satın|satabilirsin|ekle|ekleyin|azalt|azaltın|pozisyonu kapat)\b", re.I)
 
@@ -97,13 +98,13 @@ def _p(v, d=1, sign=True) -> str:
 
 def _pnum(s) -> float | None:
     """'%+105,9' → 105.9 (karne part values are Turkish-formatted strings)."""
-    m = re.search(r"[-+]?\d+(?:[.,]\d+)?", str(s or ""))
+    m = re.search(r"[-+]?\d+(?:[.,]\d+)?", str(render(s, "tr") or ""))
     return float(m.group().replace(",", ".")) if m else None
 
 
 def _part(card: dict | None, dim: str, prefix: str) -> dict | None:
     d = ((card or {}).get("dims") or {}).get(dim) or {}
-    return next((p for p in d.get("parts") or [] if str(p.get("label", "")).startswith(prefix)), None)
+    return next((p for p in d.get("parts") or [] if str(render(p.get("label", ""), "tr")).startswith(prefix)), None)
 
 
 def _score(card: dict | None, dim: str) -> float | None:
@@ -190,12 +191,12 @@ def sec_temel(quarters: list[dict] | None) -> dict | None:
     parts = []
     g = r0.get("rev_yoy")
     if g is not None:
-        parts.append(("gelir büyümesi (yıllık)", _p(g), _clamp(40 + g * 2)))
+        parts.append((_tr("gelir büyümesi (yıllık)"), _p(g), _clamp(40 + g * 2)))
     four = q[:4]
     ttm = len(four) == 4 and all((r.get("revenue") or 0) > 0 for r in four)
     base = four if ttm else [r0]
     rev = sum(r["revenue"] for r in base)
-    lab = "son 4 çeyrek" if ttm else "son çeyrek"
+    lab = _tr("son 4 çeyrek") if ttm else _tr("son çeyrek")
     mg = {key: sum(r[key] for r in base) / rev for key in ("net_income", "op_income") if all(r.get(key) is not None for r in base)}
     if len(mg) == 2 and abs(mg["net_income"] - mg["op_income"]) * 100 > NET_OP_GAP:
         mg.pop("net_income")      # net result dominated by non-operating items (revaluations, one-offs): operating margin only
@@ -205,7 +206,7 @@ def sec_temel(quarters: list[dict] | None) -> dict | None:
         # profit or loss several times revenue: the income statement is driven by asset revaluations (e.g. a bitcoin
         # treasury), not by the operating business, so margins say nothing about it → no score, axis stays unknown
         return {"score": None, "parts": parts, "period_end": r0["period_end"], "form": r0.get("form"), "dil": dil, "odd": True}
-    for key, name in (("net_income", "net marj"), ("op_income", "faaliyet marjı")):
+    for key, name in (("net_income", _tr("net marj")), ("op_income", _tr("faaliyet marjı"))):
         if key in mg:
             parts.append((f"{name} ({lab})", _p(mg[key] * 100, 1, False), _clamp(30 + mg[key] * 250)))
     if len(parts) < 2:
@@ -225,98 +226,96 @@ def _business(card: dict, src: str, sig: dict[str, list], quarters: list[dict] |
     sec = sec_temel(quarters) if temel is None else None
     if sec and sec["score"] is not None:
         temel, tsrc = sec["score"], "sec"
-        src_s = f"SEC {sec.get('form') or 'çeyrek'} bildirimi, dönem sonu {sec['period_end']}"
+        src_s = _tr("SEC {0} bildirimi, dönem sonu {1}", sec.get('form') or 'çeyrek', sec['period_end'])
         det = ", ".join(f"{lab} {val}" for lab, val, _ in sec["parts"])
-        txt = f"SEC çeyrek bildirimlerinden temel eşdeğeri {tr_n(temel, 0)}/100 ({det}); karnede temel puan yoktu"
+        txt = _tr("SEC çeyrek bildirimlerinden temel eşdeğeri {0}/100 ({1}); karnede temel puan yoktu", tr_n(temel, 0), det)
         if temel >= BUS_STRONG:
             sig["for"].append(_sig("temel_sec_guclu", txt + ".", 3, src_s))
         elif temel < BUS_WEAK:
             sig["against"].append(_sig("temel_sec_zayif", txt + ".", 3, src_s))
         else:
-            sig["notes"].append(_sig("temel_sec_orta", txt + ": ne güçlü ne zayıf.", 1, src_s))
+            sig["notes"].append(_sig("temel_sec_orta", txt + _tr(": ne güçlü ne zayıf."), 1, src_s))
     elif temel is None and sec and sec.get("odd"):
-        sig["notes"].append(_sig("temel_sec_anlamsiz", "Temel sağlamlık puanı yok: SEC bildirimlerinde kâr/zarar gelirin birkaç katı (varlık değerlemesi ağırlıklı "
-                                                       "bir şirket), marjlar faaliyeti anlatmıyor; şirket ekseni bilinmiyor, bu yüzden 'Sağlam' denemez.", 2,
-                                 f"SEC {sec.get('form') or 'çeyrek'} bildirimi, dönem sonu {sec['period_end']}"))
+        sig["notes"].append(_sig("temel_sec_anlamsiz", _tr("Temel sağlamlık puanı yok: SEC bildirimlerinde kâr/zarar gelirin birkaç katı (varlık değerlemesi ağırlıklı bir şirket), marjlar faaliyeti anlatmıyor; şirket ekseni bilinmiyor, bu yüzden 'Sağlam' denemez."), 2,
+                                 _tr("SEC {0} bildirimi, dönem sonu {1}", sec.get('form') or 'çeyrek', sec['period_end'])))
     elif temel is None:
-        sig["notes"].append(_sig("temel_yok", "Temel sağlamlık puanı yok: karnede finansal veri alınamadı, yerel SEC çeyrek verisi de yetersiz; "
-                                              "şirket ekseni bilinmiyor, bu yüzden 'Sağlam' denemez.", 2, src))
+        sig["notes"].append(_sig("temel_yok", _tr("Temel sağlamlık puanı yok: karnede finansal veri alınamadı, yerel SEC çeyrek verisi de yetersiz; şirket ekseni bilinmiyor, bu yüzden 'Sağlam' denemez."), 2, src))
     else:
-        g, nm = _part(card, "temel", "Gelir büyümesi"), _part(card, "temel", "Net marj")
-        det = ", ".join(x for x in ((f"gelir büyümesi {g['value']}" if g and g.get("pts") is not None else ""),
-                                    (f"net marj {nm['value']}" if nm and nm.get("pts") is not None else "")) if x)
-        txt = f"Temel sağlamlık {tr_n(temel, 0)}/100" + (f" ({det})" if det else "")
+        g, nm = _part(card, "temel", _tr("Gelir büyümesi")), _part(card, "temel", _tr("Net marj"))
+        det = ", ".join(x for x in ((_tr("gelir büyümesi {0}", g['value']) if g and g.get("pts") is not None else ""),
+                                    (_tr("net marj {0}", nm['value']) if nm and nm.get("pts") is not None else "")) if x)
+        txt = _tr("Temel sağlamlık {0}/100", tr_n(temel, 0)) + (f" ({det})" if det else "")
         if temel >= BUS_STRONG:
             sig["for"].append(_sig("temel_guclu", txt + ".", 3, src))
         elif temel < BUS_WEAK:
             sig["against"].append(_sig("temel_zayif", txt + ".", 3, src))
         else:
-            sig["notes"].append(_sig("temel_orta", txt + ": ne güçlü ne zayıf.", 1, src))
+            sig["notes"].append(_sig("temel_orta", txt + _tr(": ne güçlü ne zayıf."), 1, src))
     neg = 0
-    eps = _part(card, "haber", "2 çeyrek EPS revizyonu")
+    eps = _part(card, "haber", _tr("2 çeyrek EPS revizyonu"))
     eps_v = _pnum(eps["value"]) if eps else None
     if eps_v is not None and eps_v <= -REV_EPS:
         neg += 1
-        sig["against"].append(_sig("eps_revizyon_asagi", f"Analistler 30 günde 2 çeyreklik EPS tahminini %{tr_n(-eps_v, 1)} indirdi.", 2, src))
+        sig["against"].append(_sig("eps_revizyon_asagi", _tr("Analistler 30 günde 2 çeyreklik EPS tahminini %{0} indirdi.", tr_n(-eps_v, 1)), 2, src))
     elif eps_v is not None and eps_v >= REV_EPS:
-        sig["for"].append(_sig("eps_revizyon_yukari", f"Analistler 30 günde 2 çeyreklik EPS tahminini %{tr_n(eps_v, 1)} yükseltti.", 2, src))
-    tg = _part(card, "haber", "Hedef fiyat eğilimi")
+        sig["for"].append(_sig("eps_revizyon_yukari", _tr("Analistler 30 günde 2 çeyreklik EPS tahminini %{0} yükseltti.", tr_n(eps_v, 1)), 2, src))
+    tg = _part(card, "haber", _tr("Hedef fiyat eğilimi"))
     tg_v = _pnum(tg["value"]) if tg else None
     if tg_v is not None and tg_v <= -REV_TARGET:
         neg += 1
-        sig["against"].append(_sig("hedef_asagi", f"Analist hedef fiyat ortalaması son ayda çeyrek ortalamasından %{tr_n(-tg_v, 1)} düşük.", 1, src))
+        sig["against"].append(_sig("hedef_asagi", _tr("Analist hedef fiyat ortalaması son ayda çeyrek ortalamasından %{0} düşük.", tr_n(-tg_v, 1)), 1, src))
     elif tg_v is not None and tg_v >= REV_TARGET:
-        sig["for"].append(_sig("hedef_yukari", f"Analist hedef fiyat ortalaması son ayda çeyrek ortalamasından %{tr_n(tg_v, 1)} yüksek.", 1, src))
-    gr = _part(card, "haber", "Not değişiklikleri")
+        sig["for"].append(_sig("hedef_yukari", _tr("Analist hedef fiyat ortalaması son ayda çeyrek ortalamasından %{0} yüksek.", tr_n(tg_v, 1)), 1, src))
+    gr = _part(card, "haber", _tr("Not değişiklikleri"))
     if gr:
         m = re.findall(r"\d+", str(gr.get("value", "")))
         ups, downs = (int(m[0]), int(m[1])) if len(m) >= 2 else (0, 0)
         if downs >= GRADES_MIN and downs >= 2 * ups:
             neg += 1
-            sig["against"].append(_sig("not_indirimi", f"30 günde {downs} not indirimi, {ups} yükseltme.", 2, src))
+            sig["against"].append(_sig("not_indirimi", _tr("30 günde {0} not indirimi, {1} yükseltme.", downs, ups), 2, src))
         elif ups >= GRADES_MIN and ups >= 2 * downs:
-            sig["for"].append(_sig("not_yukseltme", f"30 günde {ups} not yükseltmesi, {downs} indirme.", 1, src))
-    dil = _part(card, "anomali", "Hisse sayısı artışı")
+            sig["for"].append(_sig("not_yukseltme", _tr("30 günde {0} not yükseltmesi, {1} indirme.", ups, downs), 1, src))
+    dil = _part(card, "anomali", _tr("Hisse sayısı artışı"))
     if dil:
         neg += 1
-        sig["against"].append(_sig("sulandirma", f"Hisse sayısı bir yılda {dil['value']} arttı (sulandırma).", 2, src))
-        flags.append({"key": "sulandirma", "clear": "Sonraki çeyrek verisinde yıllık hisse sayısı artışı %3 sınırının altına inerse"})
-    ins = _part(card, "anomali", "Yoğun içeriden satış")
+        sig["against"].append(_sig("sulandirma", _tr("Hisse sayısı bir yılda {0} arttı (sulandırma).", dil['value']), 2, src))
+        flags.append({"key": "sulandirma", "clear": _tr("Sonraki çeyrek verisinde yıllık hisse sayısı artışı %3 sınırının altına inerse")})
+    ins = _part(card, "anomali", _tr("Yoğun içeriden satış"))
     if ins:
-        sig["against"].append(_sig("iceriden_satis", f"Son 90 günde yoğun içeriden satış ({ins['value']}).", 1, src))
-        flags.append({"key": "iceriden_satis", "clear": "90 günlük pencerede yoğun içeriden satış kalmazsa"})
-    if _part(card, "anomali", "İçeriden piyasa alımı"):
-        sig["for"].append(_sig("iceriden_alim", f"Son 12 ayda içeriden piyasa alımı var ({_part(card, 'anomali', 'İçeriden piyasa alımı')['value']}).", 1, src))
-    if _part(card, "anomali", "Geri alım"):
-        sig["for"].append(_sig("geri_alim", f"Hisse sayısı azalıyor (geri alım, {_part(card, 'anomali', 'Geri alım')['value']}).", 1, src))
-    if tsrc != "karne" and sec and sec.get("dil") is not None and not dil and not _part(card, "anomali", "Geri alım"):
-        src_s = f"SEC {sec.get('form') or 'çeyrek'} bildirimi, dönem sonu {sec['period_end']}"
+        sig["against"].append(_sig("iceriden_satis", _tr("Son 90 günde yoğun içeriden satış ({0}).", ins['value']), 1, src))
+        flags.append({"key": "iceriden_satis", "clear": _tr("90 günlük pencerede yoğun içeriden satış kalmazsa")})
+    if _part(card, "anomali", _tr("İçeriden piyasa alımı")):
+        sig["for"].append(_sig("iceriden_alim", _tr("Son 12 ayda içeriden piyasa alımı var ({0}).", _part(card, 'anomali', 'İçeriden piyasa alımı')['value']), 1, src))
+    if _part(card, "anomali", _tr("Geri alım")):
+        sig["for"].append(_sig("geri_alim", _tr("Hisse sayısı azalıyor (geri alım, {0}).", _part(card, 'anomali', 'Geri alım')['value']), 1, src))
+    if tsrc != "karne" and sec and sec.get("dil") is not None and not dil and not _part(card, "anomali", _tr("Geri alım")):
+        src_s = _tr("SEC {0} bildirimi, dönem sonu {1}", sec.get('form') or 'çeyrek', sec['period_end'])
         if sec["dil"] > DILUTION:
             neg += 1
-            sig["against"].append(_sig("sulandirma", f"SEC verisine göre hisse sayısı bir yılda {_p(sec['dil'])} arttı (sulandırma).", 2, src_s))
-            flags.append({"key": "sulandirma", "clear": "Sonraki çeyrek verisinde yıllık hisse sayısı artışı %3 sınırının altına inerse"})
+            sig["against"].append(_sig("sulandirma", _tr("SEC verisine göre hisse sayısı bir yılda {0} arttı (sulandırma).", _p(sec['dil'])), 2, src_s))
+            flags.append({"key": "sulandirma", "clear": _tr("Sonraki çeyrek verisinde yıllık hisse sayısı artışı %3 sınırının altına inerse")})
         elif sec["dil"] < -1:
-            sig["for"].append(_sig("geri_alim", f"SEC verisine göre hisse sayısı bir yılda {_p(sec['dil'])} azaldı (geri alım).", 1, src_s))
+            sig["for"].append(_sig("geri_alim", _tr("SEC verisine göre hisse sayısı bir yılda {0} azaldı (geri alım).", _p(sec['dil'])), 1, src_s))
     fv = card.get("fair") or {}
     if fv.get("fair") is not None and fv.get("upside") is not None:
         if fv.get("confidence") == "düşük":
-            sig["notes"].append(_sig("degerleme_disarida", "Değerleme hesaba katılmadı: adil değer yöntemleri birbirinden çok uzak (güven düşük).", 1, src))
+            sig["notes"].append(_sig("degerleme_disarida", _tr("Değerleme hesaba katılmadı: adil değer yöntemleri birbirinden çok uzak (güven düşük)."), 1, src))
         elif fv["upside"] >= VAL_EDGE:
-            sig["for"].append(_sig("degerleme_ucuz", f"Fiyat adil değer tahmininin ({_usd(fv['fair'])}) altında: potansiyel {_p(fv['upside'])}, güven {fv['confidence']}.", 1, src))
+            sig["for"].append(_sig("degerleme_ucuz", _tr("Fiyat adil değer tahmininin ({0}) altında: potansiyel {1}, güven {2}.", _usd(fv['fair']), _p(fv['upside']), fv['confidence']), 1, src))
         elif fv["upside"] <= -VAL_EDGE:
-            sig["against"].append(_sig("degerleme_pahali", f"Fiyat adil değer tahmininin ({_usd(fv['fair'])}) üstünde: {_p(fv['upside'])}, güven {fv['confidence']}.", 1, src))
+            sig["against"].append(_sig("degerleme_pahali", _tr("Fiyat adil değer tahmininin ({0}) üstünde: {1}, güven {2}.", _usd(fv['fair']), _p(fv['upside']), fv['confidence']), 1, src))
     if temel is None:
         state = "bilinmiyor"
     else:
         state = "guclu" if temel >= BUS_STRONG else "zayif" if temel < BUS_WEAK else "orta"
     if eps_v is not None and eps_v <= -REV_EPS and neg >= BIZ_NEG_STEP and state in ("guclu", "orta"):
         state = {"guclu": "orta", "orta": "zayif"}[state]
-        sig["notes"].append(_sig("tahmin_asinmasi", "Tahmin indirimleri ve diğer olumsuz analist işaretleri birlikte: şirket ekseni bir kademe düşük okundu.", 1, src))
+        sig["notes"].append(_sig("tahmin_asinmasi", _tr("Tahmin indirimleri ve diğer olumsuz analist işaretleri birlikte: şirket ekseni bir kademe düşük okundu."), 1, src))
     return state, flags, temel, tsrc
 
 
 def _mas(t: dict) -> str:
-    return "50 ve 200 günlük ortalamaların" if t.get("sma200") is not None else "50 günlük ortalamanın"
+    return _tr("50 ve 200 günlük ortalamaların") if t.get("sma200") is not None else _tr("50 günlük ortalamanın")
 
 
 def _price(t: dict, src: str, sig: dict[str, list]) -> str:
@@ -330,25 +329,25 @@ def _price(t: dict, src: str, sig: dict[str, list]) -> str:
         broken = not a50 and not a200
         strong = a50 and a200 and (rs is None or rs >= 0)
     ts = t.get("trend_score")
-    lv = f"50 günlük {_usd(s50)}" + (f", 200 günlük {_usd(s200)}" if s200 is not None else "; 200 günlük için geçmiş yetersiz")
+    lv = _tr("50 günlük {0}", _usd(s50)) + (_tr(", 200 günlük {0}", _usd(s200)) if s200 is not None else _tr("; 200 günlük için geçmiş yetersiz"))
     if broken:
-        sig["against"].append(_sig("fiyat_bozuk", f"Fiyat ({_usd(px)}) {_mas(t)} altında ({lv}); trend puanı {tr_n(ts, 0)}/100.", 3, src))
+        sig["against"].append(_sig("fiyat_bozuk", _tr("Fiyat ({0}) {1} altında ({2}); trend puanı {3}/100.", _usd(px), _mas(t), lv, tr_n(ts, 0)), 3, src))
     elif strong:
-        sig["for"].append(_sig("fiyat_guclu", f"Fiyat ({_usd(px)}) {_mas(t)} üstünde ({lv}); trend puanı {tr_n(ts, 0)}/100.", 2, src))
+        sig["for"].append(_sig("fiyat_guclu", _tr("Fiyat ({0}) {1} üstünde ({2}); trend puanı {3}/100.", _usd(px), _mas(t), lv, tr_n(ts, 0)), 2, src))
     else:
-        sig["notes"].append(_sig("fiyat_orta", f"Grafik kararsız: {t.get('trend_label') or 'karışık'} ({lv}, fiyat {_usd(px)}).", 1, src))
+        sig["notes"].append(_sig("fiyat_orta", _tr("Grafik kararsız: {0} ({1}, fiyat {2}).", t.get('trend_label') or 'karışık', lv, _usd(px)), 1, src))
     if rs is not None and rs <= RS_WEAK:
-        sig["against"].append(_sig("rs_zayif", f"3 ayda S&P 500'ün {tr_n(-rs, 1)} puan gerisinde.", 1, src))
+        sig["against"].append(_sig("rs_zayif", _tr("3 ayda S&P 500'ün {0} puan gerisinde.", tr_n(-rs, 1)), 1, src))
     elif rs is not None and rs >= RS_STRONG:
-        sig["for"].append(_sig("rs_guclu", f"3 ayda S&P 500'ü {tr_n(rs, 1)} puan geçti.", 1, src))
+        sig["for"].append(_sig("rs_guclu", _tr("3 ayda S&P 500'ü {0} puan geçti.", tr_n(rs, 1)), 1, src))
     fh = t.get("from_hi52")
     if fh is not None and fh <= FROM_HI_DEEP:
-        sig["against"].append(_sig("zirveden_uzak", f"52 haftalık zirvenin ({_usd(t.get('hi52'))}) %{tr_n(-fh, 0)} altında.", 1, src))
+        sig["against"].append(_sig("zirveden_uzak", _tr("52 haftalık zirvenin ({0}) %{1} altında.", _usd(t.get('hi52')), tr_n(-fh, 0)), 1, src))
     r = t.get("rsi14")
     if r is not None and r < 30:
-        sig["notes"].append(_sig("rsi_asiri_satim", f"RSI {tr_n(r, 0)}: kısa vadede aşırı satım bölgesi (yön bilgisi değil, durum).", 1, src))
+        sig["notes"].append(_sig("rsi_asiri_satim", _tr("RSI {0}: kısa vadede aşırı satım bölgesi (yön bilgisi değil, durum).", tr_n(r, 0)), 1, src))
     elif r is not None and r > 75:
-        sig["notes"].append(_sig("rsi_asiri_alim", f"RSI {tr_n(r, 0)}: kısa vadede aşırı alım bölgesi.", 1, src))
+        sig["notes"].append(_sig("rsi_asiri_alim", _tr("RSI {0}: kısa vadede aşırı alım bölgesi.", tr_n(r, 0)), 1, src))
     return "bozuk" if broken else "guclu" if strong else "orta"
 
 
@@ -357,18 +356,18 @@ def decide(facts: dict) -> dict:
     sym, today = facts["symbol"], facts["today"]
     t, card, pos, th = facts.get("tech"), facts.get("card"), facts.get("position"), facts.get("thesis")
     reg = facts.get("regime")
-    src_c = f"karne {card.get('as_of') or '—'}" if card else "karne yok"
-    src_t = f"Yahoo kapanış {t.get('as_of')}" if t else "fiyat yok"
+    src_c = f"karne {card.get('as_of') or '—'}" if card else _tr("karne yok")
+    src_t = _tr("Yahoo kapanış {0}", t.get('as_of')) if t else _tr("fiyat yok")
     out = {"symbol": sym, "as_of": (t or {}).get("as_of"), "price": (t or {}).get("price"), "rules_ver": RULES_VER,
            "for": [], "against": [], "notes": [], "changers": {"up": [], "down": []}, "next": [], "todo": [],
            "position": None, "changed": None, "comment": None, "comment_model": None, "sources": []}
     if pos:
         out["position"] = {k: pos.get(k) for k in ("weight", "unreal_pct", "value", "risk_share", "beta")}
     if not card or not t:
-        miss = " ve ".join(x for x in (("karne" if not card else ""), ("fiyat geçmişi" if not t else "")) if x)
-        out.update(_stance("veri_yok"), pattern="veri_yok", pattern_tr="Veri eksik", reason="veri eksik",
-                   headline=f"{sym}: {miss} olmadığı için karar üretilmedi.")
-        out["changers"]["up"].append({"text": f"Gece karnesi ve fiyat verisi oluşunca kart yeniden hesaplanır ({miss} eksik)."})
+        miss = _tr(" ve ").join(x for x in (("karne" if not card else ""), (_tr("fiyat geçmişi") if not t else "")) if x)
+        out.update(_stance("veri_yok"), pattern="veri_yok", pattern_tr=_tr("Veri eksik"), reason=_tr("veri eksik"),
+                   headline=_tr("{0}: {1} olmadığı için karar üretilmedi.", sym, miss))
+        out["changers"]["up"].append({"text": _tr("Gece karnesi ve fiyat verisi oluşunca kart yeniden hesaplanır ({0} eksik).", miss)})
         out["sources"] = [s for s in (src_c if card else None, src_t if t else None) if s]
         return out
     sig = {"for": [], "against": [], "notes": []}
@@ -376,93 +375,89 @@ def decide(facts: dict) -> dict:
 
     biz, bflags, temel, tsrc = _business(card, src_c, sig, facts.get("sec"))
     out["business"] = {"state": biz, "score": temel, "src": tsrc}
-    tl = "Temel (SEC) eşdeğer" if tsrc == "sec" else "Temel sağlamlık"
+    tl = _tr("Temel (SEC) eşdeğer") if tsrc == "sec" else _tr("Temel sağlamlık")
     flags += bflags
     price = _price(t, src_t, sig)
     pattern, pattern_tr = PATTERNS[(biz, price)]
+    pattern_tr = _tr(pattern_tr)
 
     # thesis
-    src_th = f"tez defteri {today}"
+    src_th = _tr("tez defteri {0}", today)
     rules = (th or {}).get("rules") or []
     exits = [r for r in rules if r["kind"] in EXIT_KINDS and not r.get("good")]
     broken_rules = [r for r in rules if r.get("status") == "triggered" and not r.get("good")]
     if th:
         tid = th["id"]
         for r in broken_rules:
-            sig["against"].append(_sig("kural_ihlali", f"Kendi çıkış kuralın tetiklendi: {r['label']}" + (f" (şu an {r['last_value']})." if r.get("last_value") else "."), 3,
-                                       f"tez defteri #{tid}"))
-            out["todo"].append({"text": f"Tetiklenen kuralı gözden geçir: {r['label']}", "href": f"/tez#t{tid}"})
+            sig["against"].append(_sig("kural_ihlali", _tr("Kendi çıkış kuralın tetiklendi: {0}", r['label']) + (_tr(" (şu an {0}).", r['last_value']) if r.get("last_value") else "."), 3,
+                                       _tr("tez defteri #{0}", tid)))
+            out["todo"].append({"text": _tr("Tetiklenen kuralı gözden geçir: {0}", r['label']), "href": f"/tez#t{tid}"})
         for r in rules:
             if r.get("status") == "triggered" and r.get("good"):
-                sig["notes"].append(_sig("hedef_kurali", f"Hedef kuralın gerçekleşti: {r['label']}.", 2, f"tez defteri #{tid}"))
+                sig["notes"].append(_sig("hedef_kurali", _tr("Hedef kuralın gerçekleşti: {0}.", r['label']), 2, _tr("tez defteri #{0}", tid)))
         if th.get("review_due"):
-            sig["against"].append(_sig("tez_gozden_gecirme", f"Tezin gözden geçirme tarihi ({th.get('next_review')}) geldi.", 1, f"tez defteri #{tid}"))
-            flags.append({"key": "tez_gozden_gecirme", "clear": "Tez gözden geçirilip sonraki tarih işlenirse"})
-            out["todo"].append({"text": "Tezi gözden geçir ve sonucu deftere yaz", "href": f"/tez#t{tid}"})
+            sig["against"].append(_sig("tez_gozden_gecirme", _tr("Tezin gözden geçirme tarihi ({0}) geldi.", th.get('next_review')), 1, _tr("tez defteri #{0}", tid)))
+            flags.append({"key": "tez_gozden_gecirme", "clear": _tr("Tez gözden geçirilip sonraki tarih işlenirse")})
+            out["todo"].append({"text": _tr("Tezi gözden geçir ve sonucu deftere yaz"), "href": f"/tez#t{tid}"})
         if not exits:
-            sig["notes"].append(_sig("cikis_kurali_yok", "Tez var ama ölçülebilir bir çıkış kuralı yok.", 2, f"tez defteri #{tid}"))
-            out["todo"].append({"text": "Teze ölçülebilir bir çıkış kuralı ekle (fiyat, zarar veya karne sınırı)", "href": f"/tez#t{tid}"})
+            sig["notes"].append(_sig("cikis_kurali_yok", _tr("Tez var ama ölçülebilir bir çıkış kuralı yok."), 2, _tr("tez defteri #{0}", tid)))
+            out["todo"].append({"text": _tr("Teze ölçülebilir bir çıkış kuralı ekle (fiyat, zarar veya karne sınırı)"), "href": f"/tez#t{tid}"})
         elif not broken_rules:
-            sig["for"].append(_sig("tez_saglam", f"Yazılı tez ve {len(exits)} çıkış kuralı var; hiçbiri tetiklenmedi.", 1, f"tez defteri #{tid}"))
+            sig["for"].append(_sig("tez_saglam", _tr("Yazılı tez ve {0} çıkış kuralı var; hiçbiri tetiklenmedi.", len(exits)), 1, _tr("tez defteri #{0}", tid)))
     elif pos:
-        sig["notes"].append(_sig("tez_yok", "Bu pozisyon için yazılı tez ve çıkış kuralı yok.", 2, src_th))
-        out["todo"].append({"text": f"{sym} için tezini ve çıkış kuralını yaz", "href": f"/tez?symbol={sym}#yeni"})
+        sig["notes"].append(_sig("tez_yok", _tr("Bu pozisyon için yazılı tez ve çıkış kuralı yok."), 2, src_th))
+        out["todo"].append({"text": _tr("{0} için tezini ve çıkış kuralını yaz", sym), "href": f"/tez?symbol={sym}#yeni"})
 
     # position
     deep = False
-    src_p = f"radar defteri {facts.get('position_as_of') or out['as_of']}"
+    src_p = _tr("radar defteri {0}", facts.get('position_as_of') or out['as_of'])
     if pos:
         u = pos.get("unreal_pct")
         if u is not None and u <= LOSS_DEEP:
             deep = True
-            sig["against"].append(_sig("derin_zarar", f"Pozisyon maliyetin %{tr_n(-u, 1)} altında (maliyet {_usd(pos.get('avg'))}).", 2, src_p))
+            sig["against"].append(_sig("derin_zarar", _tr("Pozisyon maliyetin %{0} altında (maliyet {1}).", tr_n(-u, 1), _usd(pos.get('avg'))), 2, src_p))
         elif u is not None and u >= GAIN_BIG:
-            sig["notes"].append(_sig("buyuk_kar", f"Pozisyon maliyetin %{tr_n(u, 1)} üstünde.", 1, src_p))
+            sig["notes"].append(_sig("buyuk_kar", _tr("Pozisyon maliyetin %{0} üstünde.", tr_n(u, 1)), 1, src_p))
         wgt = pos.get("weight")
         if wgt is not None and wgt > WEIGHT_HIGH:
-            sig["against"].append(_sig("agirlik_yuksek", f"Portföy ağırlığı %{tr_n(wgt, 1)} (eşik %{tr_n(WEIGHT_HIGH, 0)}).", 1, src_p))
+            sig["against"].append(_sig("agirlik_yuksek", _tr("Portföy ağırlığı %{0} (eşik %{1}).", tr_n(wgt, 1), tr_n(WEIGHT_HIGH, 0)), 1, src_p))
         rsh = pos.get("risk_share")
         if rsh is not None and wgt and wgt >= 3 and rsh >= RISK_SHARE_X * wgt:
-            sig["against"].append(_sig("risk_payi_yuksek", f"Portföy riskindeki payı %{tr_n(rsh, 1)}, ağırlığı ise %{tr_n(wgt, 1)}.", 1, src_p))
+            sig["against"].append(_sig("risk_payi_yuksek", _tr("Portföy riskindeki payı %{0}, ağırlığı ise %{1}.", tr_n(rsh, 1), tr_n(wgt, 1)), 1, src_p))
         cl = pos.get("cluster")
         if cl and cl.get("weight", 0) > CLUSTER_HIGH:
-            sig["notes"].append(_sig("kume", f"Birlikte hareket eden kümenin parçası: {', '.join(cl['symbols'][:5])} (küme %{tr_n(cl['weight'], 1)}, "
-                                             f"ort. korelasyon {tr_n(cl.get('avg_corr'), 2)}).", 1, src_p))
+            sig["notes"].append(_sig("kume", _tr("Birlikte hareket eden kümenin parçası: {0} (küme %{1}, ort. korelasyon {2}).", ', '.join(cl['symbols'][:5]), tr_n(cl['weight'], 1), tr_n(cl.get('avg_corr'), 2)), 1, src_p))
     deep_noexit = deep and not exits
 
     # news: distinct stories
     nw = facts.get("news") or {}
     tone = news_tone(nw.get("events") or [])
-    src_n = f"radar haber akışı {NEWS_DAYS} gün, {today}"
+    src_n = _tr("radar haber akışı {0} gün, {1}", NEWS_DAYS, today)
     if tone["n"] >= NEWS_MIN_STORIES and tone["net"] is not None:
         top = next((s for s in tone["stories"] if (s["dir"] < 0) == (tone["net"] < 0) and s["dir"] != 0), tone["stories"][0])
-        cnt = (f"{NEWS_DAYS} günde {tone['n']} ayrı haber hikâyesi (önem ≥{NEWS_MIN_IMP}, {tone['events']} kayıt)" if tone["by_story"] else
-               f"{NEWS_DAYS} günde önem ≥{NEWS_MIN_IMP} olan {tone['events']} haber kaydı, başlık benzerliğiyle {tone['n']} grup "
-               f"(hikâye anahtarı yok; gerçek hikâye sayısı daha az olabilir)")
-        base = (f"{cnt}; grup başına tek oy, net ton {tr_n(tone['net'], 2, True)}"
-                f"; en önemlisi: {str(top['title'] or '')[:110]}")
+        cnt = (_tr("{0} günde {1} ayrı haber hikâyesi (önem ≥{2}, {3} kayıt)", NEWS_DAYS, tone['n'], NEWS_MIN_IMP, tone['events']) if tone["by_story"] else
+               _tr("{0} günde önem ≥{1} olan {2} haber kaydı, başlık benzerliğiyle {3} grup (hikâye anahtarı yok; gerçek hikâye sayısı daha az olabilir)", NEWS_DAYS, NEWS_MIN_IMP, tone['events'], tone['n']))
+        base = (_tr("{0}; grup başına tek oy, net ton {1}; en önemlisi: {2}", cnt, tr_n(tone['net'], 2, True), str(top['title'] or '')[:110]))
         if tone["net"] <= -NEWS_TONE:
             sig["against"].append(_sig("haber_negatif", base + ".", 2, src_n))
-            flags.append({"key": "haber_negatif", "clear": f"{NEWS_DAYS} günlük haber tonu (hikâye/grup başına tek oy) {tr_n(-NEWS_TONE, 2)} üstüne dönerse"})
+            flags.append({"key": "haber_negatif", "clear": _tr("{0} günlük haber tonu (hikâye/grup başına tek oy) {1} üstüne dönerse", NEWS_DAYS, tr_n(-NEWS_TONE, 2))})
         elif tone["net"] >= NEWS_TONE:
             sig["for"].append(_sig("haber_pozitif", base + ".", 1, src_n))
         else:
             sig["notes"].append(_sig("haber_notr", base + ".", 1, src_n))
     elif tone["n"]:
-        sig["notes"].append(_sig("haber_az", f"{NEWS_DAYS} günde yalnızca {tone['n']} " + ("ayrı önemli haber hikâyesi" if tone["by_story"] else f"önemli haber grubu ({tone['events']} kayıt)")
-                                         + " var; ton değerlendirilmedi.", 1, src_n))
+        sig["notes"].append(_sig("haber_az", _tr("{0} günde yalnızca {1} ", NEWS_DAYS, tone['n']) + (_tr("ayrı önemli haber hikâyesi") if tone["by_story"] else _tr("önemli haber grubu ({0} kayıt)", tone['events']))
+                                         + _tr(" var; ton değerlendirilmedi."), 1, src_n))
 
     # market regime vs this stock's beta
     beta = (pos or {}).get("beta")
     if reg and reg.get("score") is not None and beta is not None and beta >= BETA_HIGH:
-        src_r = f"radar rejim {reg.get('day')}"
+        src_r = _tr("radar rejim {0}", reg.get('day'))
         if reg["score"] < REGIME_RISKOFF:
-            sig["against"].append(_sig("rejim_beta", f"Piyasa {reg['label']} ({tr_n(reg['score'], 0)}/100) ve hissenin betası {tr_n(beta, 2)}: "
-                                                      "piyasa düşüşlerinden ortalamadan sert etkilenir.", 2, src_r))
-            flags.append({"key": "rejim_beta", "clear": f"Piyasa rejimi {REGIME_RISKOFF} üstüne dönerse"})
+            sig["against"].append(_sig("rejim_beta", _tr("Piyasa {0} ({1}/100) ve hissenin betası {2}: piyasa düşüşlerinden ortalamadan sert etkilenir.", reg['label'], tr_n(reg['score'], 0), tr_n(beta, 2)), 2, src_r))
+            flags.append({"key": "rejim_beta", "clear": _tr("Piyasa rejimi {0} üstüne dönerse", REGIME_RISKOFF)})
         elif reg["score"] >= REGIME_BULL:
-            sig["notes"].append(_sig("rejim_beta", f"Piyasa {reg['label']} ({tr_n(reg['score'], 0)}/100); beta {tr_n(beta, 2)}: rüzgâr şimdilik arkada, "
-                                                    "rejim bozulursa ilk etkilenenlerden olur.", 1, src_r))
+            sig["notes"].append(_sig("rejim_beta", _tr("Piyasa {0} ({1}/100); beta {2}: rüzgâr şimdilik arkada, rejim bozulursa ilk etkilenenlerden olur.", reg['label'], tr_n(reg['score'], 0), tr_n(beta, 2)), 1, src_r))
 
     # catalysts
     for e in facts.get("earnings") or []:
@@ -470,16 +465,16 @@ def decide(facts: dict) -> dict:
         if 0 <= d <= NEXT_DAYS:
             out["next"].append({"day": e["day"], "text": e["name"]})
         if 0 <= d <= EARN_SOON:
-            sig["notes"].append(_sig("bilanco_yakin", f"Bilanço {e['day']} ({d} gün sonra): fiyat sert oynayabilir; karar bilançodan sonra yeniden hesaplanır.", 2,
-                                     "bilanço takvimi"))
-            out["todo"].append({"text": "Bilançodan önce tezdeki beklentiyi not et", "href": f"/tez?symbol={sym}#yeni" if not th else f"/tez#t{th['id']}"})
+            sig["notes"].append(_sig("bilanco_yakin", _tr("Bilanço {0} ({1} gün sonra): fiyat sert oynayabilir; karar bilançodan sonra yeniden hesaplanır.", e['day'], d), 2,
+                                     _tr("bilanço takvimi")))
+            out["todo"].append({"text": _tr("Bilançodan önce tezdeki beklentiyi not et"), "href": f"/tez?symbol={sym}#yeni" if not th else f"/tez#t{th['id']}"})
     if th and th.get("next_review") and 0 <= _days(today, th["next_review"]) <= NEXT_DAYS:
-        out["next"].append({"day": th["next_review"], "text": "Tez gözden geçirme tarihi"})
+        out["next"].append({"day": th["next_review"], "text": _tr("Tez gözden geçirme tarihi")})
     for r in rules:
         if r["kind"] == "deadline" and r.get("status") != "triggered":
             try:
                 if 0 <= _days(today, r["param"]) <= NEXT_DAYS:
-                    out["next"].append({"day": r["param"], "text": f"Tez kuralı son tarihi: {r['label']}"})
+                    out["next"].append({"day": r["param"], "text": _tr("Tez kuralı son tarihi: {0}", r['label'])})
             except ValueError:
                 pass
     out["next"].sort(key=lambda x: x["day"])
@@ -489,131 +484,129 @@ def decide(facts: dict) -> dict:
     price_weak = any(x["key"] in ("rs_zayif", "zirveden_uzak") for x in sig["against"])
     if broken_rules:
         stance, why = "alarm", "kural"
-        reason = f"çıkış kuralı tetiklendi ({broken_rules[0]['label']})"
+        reason = _tr("çıkış kuralı tetiklendi ({0})", broken_rules[0]['label'])
     elif price == "bozuk" and (biz == "zayif" or deep_noexit):
         stance, why = "sorgula", "ikisi" if biz == "zayif" else "zarar"
-        reason = "şirket ve grafik birlikte zayıf" if why == "ikisi" else \
-            f"grafik bozuk, zarar %{tr_n(-(pos.get('unreal_pct') or 0), 1)}, çıkış kuralı yok"
+        reason = _tr("şirket ve grafik birlikte zayıf") if why == "ikisi" else \
+            _tr("grafik bozuk, zarar %{0}, çıkış kuralı yok", tr_n(-(pos.get('unreal_pct') or 0), 1))
     elif biz in ("guclu", "orta") and (price == "guclu" or (price == "orta" and not price_weak)) and not flags:
-        stance, why, reason = "saglam", "", "kırmızı bayrak yok"
+        stance, why, reason = "saglam", "", _tr("kırmızı bayrak yok")
     else:
         stance, why = "izle", ""
-        reason = _lc(pattern_tr) if price == "bozuk" or biz in ("zayif", "bilinmiyor") or not flags else FLAG_TR.get(flags[0]["key"], flags[0]["key"])
+        reason = _lc(pattern_tr) if price == "bozuk" or biz in ("zayif", "bilinmiyor") or not flags else (_tr(FLAG_TR[flags[0]["key"]]) if flags[0]["key"] in FLAG_TR else flags[0]["key"])
     out["reason"] = reason
     for k in ("for", "against", "notes"):
         out[k] = sorted(sig[k], key=lambda s: -s["w"])
     out.update(_stance(stance), pattern=pattern, pattern_tr=pattern_tr)
     out["changers"] = _changers(stance, biz, price, temel, t, pos, exits, broken_rules, flags, deep, reg, beta, tl)
     if stance == "izle" and price == "orta" and price_weak and biz in ("guclu", "orta") and not flags:
-        out["changers"]["up"].insert(0, {"text": f"Fiyat {_mas(t)} üstüne çıkarsa; ya da 3 aylık S&P farkı {tr_n(RS_WEAK, 0)} puanın üstüne ve 52 haftalık "
-                                                 f"zirveye uzaklık %{tr_n(-FROM_HI_DEEP, 0)}'in altına dönerse"})
+        out["changers"]["up"].insert(0, {"text": _tr("Fiyat {0} üstüne çıkarsa; ya da 3 aylık S&P farkı {1} puanın üstüne ve 52 haftalık zirveye uzaklık %{2}'in altına dönerse", _mas(t), tr_n(RS_WEAK, 0), tr_n(-FROM_HI_DEEP, 0))})
     out["headline"] = _headline(sym, stance, why, pattern_tr, temel, t, pos, broken_rules, out["against"], tsrc)
     seen: dict[str, dict] = {}
     for td in out["todo"]:
         if td["href"] in seen:
-            seen[td["href"]]["text"] += " (bilançodan önce)" if "Bilanço" in td["text"] else ""
+            seen[td["href"]]["text"] += _tr(" (bilançodan önce)") if "Bilanço" in td["text"] else ""
         else:
             seen[td["href"]] = td
     out["todo"] = list(seen.values())
-    out["sources"] = [s for s in (f"Karne ({card.get('as_of')}, hesaplandı {str(card.get('created_at') or '')[:10]})", f"Yahoo günlük kapanış ({t.get('as_of')})",
-                                  f"Radar defteri ({src_p.split()[-1]})" if pos else None, f"Tez defteri ({today})",
-                                  f"Radar haber akışı ({NEWS_DAYS} gün, {tone['events']} kayıt / {tone['n']} " + ("hikâye" if tone["by_story"] else "grup") + f", {today})",
-                                  f"Radar rejim ({reg.get('day')})" if reg else None,
-                                  f"Portföy riski ({facts.get('risk_as_of')})" if facts.get("risk_as_of") else None,
-                                  "Bilanço takvimi (Finnhub)" if facts.get("earnings") else None) if s]
+    out["sources"] = [s for s in (_tr("Karne ({0}, hesaplandı {1})", card.get('as_of'), str(card.get('created_at') or '')[:10]), _tr("Yahoo günlük kapanış ({0})", t.get('as_of')),
+                                  _tr("Radar defteri ({0})", src_p.split()[-1]) if pos else None, _tr("Tez defteri ({0})", today),
+                                  _tr("Radar haber akışı ({0} gün, {1} kayıt / {2} ", NEWS_DAYS, tone['events'], tone['n']) + ("hikâye" if tone["by_story"] else "grup") + f", {today})",
+                                  _tr("Radar rejim ({0})", reg.get('day')) if reg else None,
+                                  _tr("Portföy riski ({0})", facts.get('risk_as_of')) if facts.get("risk_as_of") else None,
+                                  _tr("Bilanço takvimi (Finnhub)") if facts.get("earnings") else None) if s]
     return out
 
 
 def _stance(key: str) -> dict:
     label, tone, rank = STANCES[key]
-    return {"stance": key, "stance_tr": label, "tone": tone, "rank": rank}
+    return {"stance": key, "stance_tr": _tr(label), "tone": tone, "rank": rank}
 
 
 def _reclaim(t: dict) -> str:
     """The nearer average above the price: closing above it ends 'broken'."""
     lv = [(n, v) for n, v in (("50", t.get("sma50")), ("200", t.get("sma200"))) if v is not None]
     n, v = min(lv, key=lambda x: x[1]) if lv else ("50", None)
-    return f"Kapanış {n} günlük ortalamanın ({_usd(v)}) üstüne çıkarsa fiyat ekseni 'bozuk' olmaktan çıkar"
+    return _tr("Kapanış {0} günlük ortalamanın ({1}) üstüne çıkarsa fiyat ekseni 'bozuk' olmaktan çıkar", n, _usd(v))
 
 
 def _break(t: dict) -> str:
     if t.get("sma200") is None:
-        return f"Kapanış 50 günlük ortalamanın ({_usd(t.get('sma50'))}) altına inerse"
-    return f"Kapanış hem 50 günlük ({_usd(t.get('sma50'))}) hem 200 günlük ({_usd(t.get('sma200'))}) ortalamanın altına inerse"
+        return _tr("Kapanış 50 günlük ortalamanın ({0}) altına inerse", _usd(t.get('sma50')))
+    return _tr("Kapanış hem 50 günlük ({0}) hem 200 günlük ({1}) ortalamanın altına inerse", _usd(t.get('sma50')), _usd(t.get('sma200')))
 
 
-def _changers(stance, biz, price, temel, t, pos, exits, broken_rules, flags, deep, reg, beta, tl="Temel sağlamlık") -> dict:
+def _changers(stance, biz, price, temel, t, pos, exits, broken_rules, flags, deep, reg, beta, tl=_tr("Temel sağlamlık")) -> dict:
     up, down = [], []
     loss_px = pos["avg"] * (1 + LOSS_DEEP / 100) if pos and pos.get("avg") else None
-    loss_txt = f"fiyat {_usd(loss_px)} altına inerse (maliyetin %{tr_n(-LOSS_DEEP, 0)} altı)" if loss_px else None
-    rule_down = [{"text": f"Kendi çıkış kuralın tetiklenirse: {r['label']}"} for r in exits if r.get("status") != "triggered"][:2]
+    loss_txt = _tr("fiyat {0} altına inerse (maliyetin %{1} altı)", _usd(loss_px), tr_n(-LOSS_DEEP, 0)) if loss_px else None
+    rule_down = [{"text": _tr("Kendi çıkış kuralın tetiklenirse: {0}", r['label'])} for r in exits if r.get("status") != "triggered"][:2]
     if stance == "alarm":
-        up.append({"text": "Tetiklenen kural (" + "; ".join(r["label"] for r in broken_rules) + ") gözden geçirilip tez güncellenirse kart yeniden hesaplanır"})
+        up.append({"text": _tr("Tetiklenen kural (") + "; ".join(r["label"] for r in broken_rules) + _tr(") gözden geçirilip tez güncellenirse kart yeniden hesaplanır")})
     elif stance == "sorgula":
         up.append({"text": _reclaim(t)})
         if biz == "zayif" and not (deep and not exits):
-            up.append({"text": f"{tl} puanı {BUS_WEAK} üstüne çıkarsa (şu an {tr_n(temel, 0)})" if temel is not None and temel < BUS_WEAK
-                       else f"Tahmin indirimleri durursa (30 günlük EPS revizyonu -%{tr_n(REV_EPS, 0)} sınırının üstüne dönerse)"})
+            up.append({"text": _tr("{0} puanı {1} üstüne çıkarsa (şu an {2})", tl, BUS_WEAK, tr_n(temel, 0)) if temel is not None and temel < BUS_WEAK
+                       else _tr("Tahmin indirimleri durursa (30 günlük EPS revizyonu -%{0} sınırının üstüne dönerse)", tr_n(REV_EPS, 0))})
         elif biz != "zayif":
-            up.append({"text": "Tez yazılıp ölçülebilir bir çıkış kuralı konursa"})
+            up.append({"text": _tr("Tez yazılıp ölçülebilir bir çıkış kuralı konursa")})
             if loss_px:
-                up.append({"text": f"Fiyat {_usd(loss_px)} üstüne çıkarsa (zarar %{tr_n(-LOSS_DEEP, 0)} sınırının içine döner)"})
+                up.append({"text": _tr("Fiyat {0} üstüne çıkarsa (zarar %{1} sınırının içine döner)", _usd(loss_px), tr_n(-LOSS_DEEP, 0))})
         else:
-            up.append({"text": f"{tl} puanı {BUS_WEAK} üstüne çıkar ve tez + çıkış kuralı yazılırsa"})
+            up.append({"text": _tr("{0} puanı {1} üstüne çıkar ve tez + çıkış kuralı yazılırsa", tl, BUS_WEAK)})
         down += rule_down
     elif stance == "izle":
         if price == "bozuk":
             up.append({"text": _reclaim(t)})
         if biz == "zayif":
-            up.append({"text": f"{tl} puanı {BUS_WEAK} üstüne çıkarsa (şu an {tr_n(temel, 0)})" if temel is not None and temel < BUS_WEAK
-                       else f"Tahmin indirimleri durursa (30 günlük EPS revizyonu -%{tr_n(REV_EPS, 0)} sınırının üstüne dönerse)"})
+            up.append({"text": _tr("{0} puanı {1} üstüne çıkarsa (şu an {2})", tl, BUS_WEAK, tr_n(temel, 0)) if temel is not None and temel < BUS_WEAK
+                       else _tr("Tahmin indirimleri durursa (30 günlük EPS revizyonu -%{0} sınırının üstüne dönerse)", tr_n(REV_EPS, 0))})
         if biz == "bilinmiyor":
-            up.append({"text": "Gece karnesinde temel sağlamlık puanı hesaplanırsa (finansal veri gelirse) şirket ekseni okunur"})
+            up.append({"text": _tr("Gece karnesinde temel sağlamlık puanı hesaplanırsa (finansal veri gelirse) şirket ekseni okunur")})
         up += [{"text": f["clear"]} for f in flags]
         if price != "bozuk":
             if biz == "zayif" or (deep and not exits):
                 down.append({"text": _break(t)})
             else:
-                down.append({"text": _break(t) + f" ve {tl.lower()} puanı {BUS_WEAK} altına düşerse"})
+                down.append({"text": _break(t) + _tr(" ve {0} puanı {1} altına düşerse", text_op(tl, "lower"), BUS_WEAK)})
                 if loss_txt and not exits:
-                    down.append({"text": _break(t) + " ve " + loss_txt + ", çıkış kuralı yokken"})
+                    down.append({"text": _break(t) + _tr(" ve ") + loss_txt + _tr(", çıkış kuralı yokken")})
         else:
             if biz != "zayif":
-                down.append({"text": f"{tl} puanı {BUS_WEAK} altına düşerse (şu an {tr_n(temel, 0)})" if temel is not None
-                             else "Temel puan zayıf banda düşerse"})
+                down.append({"text": _tr("{0} puanı {1} altına düşerse (şu an {2})", tl, BUS_WEAK, tr_n(temel, 0)) if temel is not None
+                             else _tr("Temel puan zayıf banda düşerse")})
             if loss_txt and not exits and not deep:
-                down.append({"text": loss_txt[0].upper() + loss_txt[1:] + " ve çıkış kuralı yazılmamışsa"})
+                down.append({"text": text_op(loss_txt, "uc") + _tr(" ve çıkış kuralı yazılmamışsa")})
         down += rule_down
     elif stance == "saglam":
         down.append({"text": _break(t)})
         if temel is not None:
-            down.append({"text": f"{tl} puanı {BUS_WEAK} altına düşerse (şu an {tr_n(temel, 0)})"})
-        down.append({"text": f"{NEWS_DAYS} günlük haber tonu (hikâye/grup başına tek oy) {tr_n(-NEWS_TONE, 2)} altına inerse (en az {NEWS_MIN_STORIES} hikâye/grup)"})
+            down.append({"text": _tr("{0} puanı {1} altına düşerse (şu an {2})", tl, BUS_WEAK, tr_n(temel, 0))})
+        down.append({"text": _tr("{0} günlük haber tonu (hikâye/grup başına tek oy) {1} altına inerse (en az {2} hikâye/grup)", NEWS_DAYS, tr_n(-NEWS_TONE, 2), NEWS_MIN_STORIES)})
         if beta is not None and beta >= BETA_HIGH and reg and reg.get("score") is not None:
-            down.append({"text": f"Piyasa rejimi {REGIME_RISKOFF} altına inerse (beta {tr_n(beta, 2)}; şu an {tr_n(reg['score'], 0)})"})
+            down.append({"text": _tr("Piyasa rejimi {0} altına inerse (beta {1}; şu an {2})", REGIME_RISKOFF, tr_n(beta, 2), tr_n(reg['score'], 0))})
         down += rule_down
     return {"up": up, "down": down}
 
 
 def _lc(s: str) -> str:
-    return s[:1].lower() + s[1:] if s and not s[:2].isupper() else s
+    return text_op(s, "lc")
 
 
 def _headline(sym, stance, why, pattern_tr, temel, t, pos, broken_rules, against, tsrc=None) -> str:
-    tm = (f"temel (SEC) {tr_n(temel, 0)}/100" if tsrc == "sec" else f"temel {tr_n(temel, 0)}/100") if temel is not None else "temel puan yok"
-    ma = _mas(t) + " altında"
+    tm = (_tr("temel (SEC) {0}/100", tr_n(temel, 0)) if tsrc == "sec" else f"temel {tr_n(temel, 0)}/100") if temel is not None else _tr("temel puan yok")
+    ma = _mas(t) + _tr(" altında")
     if stance == "alarm":
         r = broken_rules[0]
-        return f"{sym}: kendi çıkış kuralın tetiklendi ({r['label']}); tezin hâlâ geçerli mi, defterde yanıtla."
+        return _tr("{0}: kendi çıkış kuralın tetiklendi ({1}); tezin hâlâ geçerli mi, defterde yanıtla.", sym, r['label'])
     if stance == "sorgula" and why == "ikisi":
-        return f"{sym}: hem şirket tarafı zayıf ({tm}) hem fiyat {ma}; tezi sorgulama zamanı."
+        return _tr("{0}: hem şirket tarafı zayıf ({1}) hem fiyat {2}; tezi sorgulama zamanı.", sym, tm, ma)
     if stance == "sorgula":
-        return (f"{sym}: fiyat {ma}, pozisyon maliyetin %{tr_n(-(pos.get('unreal_pct') or 0), 1)} altında ve yazılı çıkış kuralı yok; "
-                "tezi sorgulama zamanı.")
+        return (_tr("{0}: fiyat {1}, pozisyon maliyetin %{2} altında ve yazılı çıkış kuralı yok; tezi sorgulama zamanı.", sym, ma, tr_n(-(pos.get('unreal_pct') or 0), 1)))
     if stance == "saglam":
-        return f"{sym}: {_lc(pattern_tr)} ({tm}, trend {tr_n(t.get('trend_score'), 0)}/100); kırmızı bayrak yok."
+        return _tr("{0}: {1} ({2}, trend {3}/100); kırmızı bayrak yok.", sym, _lc(pattern_tr), tm, tr_n(t.get('trend_score'), 0))
     main = next((s["text"] for s in against if s["key"] not in ("fiyat_bozuk", "temel_zayif", "temel_sec_zayif")), None)
-    return f"{sym}: {_lc(pattern_tr)} ({tm}, trend {tr_n(t.get('trend_score'), 0)}/100)" + (f"; en önemli karşı işaret: {_lc(main.rstrip('.'))}." if main else ".")
+    return f"{sym}: {_lc(pattern_tr)} ({tm}, trend {tr_n(t.get('trend_score'), 0)}/100)" + (_tr("; en önemli karşı işaret: {0}.", _lc(text_op(main, "nodot"))) if main else ".")
 
 
 # ── board (pure) ─────────────────────────────────────────
@@ -632,20 +625,20 @@ def build_board(cards: list[dict], p: dict) -> dict:
     agenda = []
     for c in [c for c in cards if c["stance"] == "alarm"]:
         td = next((x for x in c["todo"] if x["href"].startswith("/tez#")), None)
-        agenda.append({"text": f"{c['symbol']} (%{tr_n(W(c), 1)}): {c.get('reason') or 'çıkış kuralı tetiklendi'}; tezi gözden geçir.", "symbol": c["symbol"],
+        agenda.append({"text": _tr("{0} (%{1}): {2}; tezi gözden geçir.", c['symbol'], tr_n(W(c), 1), c.get('reason') or _tr('çıkış kuralı tetiklendi')), "symbol": c["symbol"],
                        "href": td["href"] if td else "/tez", "w": 3, "_s": 1000 + W(c)})
     q = [c for c in cards if c["stance"] == "sorgula"]
     for c in q[:AGENDA_SORGULA]:
-        agenda.append({"text": f"{c['symbol']} (%{tr_n(W(c), 1)}): tezi sorgula; {c.get('reason') or c['pattern_tr'].lower()}.", "symbol": c["symbol"],
+        agenda.append({"text": _tr("{0} (%{1}): tezi sorgula; {2}.", c['symbol'], tr_n(W(c), 1), c.get('reason') or text_op(c['pattern_tr'], "lower")), "symbol": c["symbol"],
                        "href": f"/h/{c['symbol']}#karar", "w": 2, "_s": 100 + W(c)})
     if q[AGENDA_SORGULA:]:
         rest = q[AGENDA_SORGULA:]
-        agenda.append({"text": f"Tezi sorgulanacak diğerleri: {', '.join(c['symbol'] for c in rest)} (toplam ağırlık %{tr_n(sum(W(c) for c in rest), 1)}).",
+        agenda.append({"text": _tr("Tezi sorgulanacak diğerleri: {0} (toplam ağırlık %{1}).", ', '.join(c['symbol'] for c in rest), tr_n(sum(W(c) for c in rest), 1)),
                        "symbol": None, "href": "/karar", "w": 2, "_s": 100})
     missing = [c for c in cards if any(s["key"] == "tez_yok" for s in c["notes"])]
     if missing:
         mw = sum(W(c) for c in missing)
-        agenda.append({"text": f"{len(missing)} pozisyonun yazılı tezi ve çıkış kuralı yok (toplam ağırlık %{tr_n(mw, 0)}): "
+        agenda.append({"text": _tr("{0} pozisyonun yazılı tezi ve çıkış kuralı yok (toplam ağırlık %{1}): ", len(missing), tr_n(mw, 0))
                                + ", ".join(c["symbol"] for c in missing[:10]) + ".", "symbol": None, "href": "/tez", "w": 2, "_s": 50 + mw / 10})
     rk = p.get("risk") or {}
     for w_ in [x for x in rk.get("warnings") or [] if x.get("key") in ("cluster", "ceiling", "single", "beta", "dd")][:2]:
@@ -660,26 +653,26 @@ def build_board(cards: list[dict], p: dict) -> dict:
     market = None
     if reg:
         prev = p.get("regime_prev")
-        parts = [f"Piyasa {reg['label']} ({tr_n(reg['score'], 0)}/100"
-                 + (f"; {prev['day']} tarihinde {tr_n(prev['score'], 0)}, {'yükseliyor' if reg['score'] > prev['score'] + 2 else 'düşüyor' if reg['score'] < prev['score'] - 2 else 'yatay'}" if prev else "")
+        parts = [_tr("Piyasa {0} ({1}/100", reg['label'], tr_n(reg['score'], 0))
+                 + (_tr("; {0} tarihinde {1}, {2}", prev['day'], tr_n(prev['score'], 0), _tr('yükseliyor') if reg['score'] > prev['score'] + 2 else _tr('düşüyor') if reg['score'] < prev['score'] - 2 else _tr('yatay')) if prev else "")
                  + ")."]
         if rk.get("beta") is not None:
-            parts.append(f"Portföy betası {tr_n(rk['beta'], 2)}: S&P %1 oynadığında portföy ortalama %{tr_n(rk['beta'], 1)} oynar.")
+            parts.append(_tr("Portföy betası {0}: S&P %1 oynadığında portföy ortalama %{1} oynar.", tr_n(rk['beta'], 2), tr_n(rk['beta'], 1)))
         if rk.get("stock_pct") is not None and rk.get("ceiling") is not None:
             over = rk["stock_pct"] > rk["ceiling"] + 5
-            parts.append(f"Hisse oranı %{tr_n(rk['stock_pct'], 0)}, bu rejimde kural tavanı %{rk['ceiling']}"
-                         + (" (tavanın üstünde; yeni alımlar için ölçü)." if over else "."))
+            parts.append(_tr("Hisse oranı %{0}, bu rejimde kural tavanı %{1}", tr_n(rk['stock_pct'], 0), rk['ceiling'])
+                         + (_tr(" (tavanın üstünde; yeni alımlar için ölçü).") if over else "."))
         wk = reg.get("weakest")
         if wk:
-            parts.append(f"En zayıf ayak {wk['name'].lower()} ({tr_n(wk['score'], 0)}): {wk['trigger']}.")
+            parts.append(_tr("En zayıf ayak {0} ({1}): {2}.", text_op(wk['name'], "lower"), tr_n(wk['score'], 0), wk['trigger']))
         market = {"label": reg["label"], "score": reg["score"], "tone": reg.get("tone") or "neu", "text": " ".join(parts)}
 
     held = [c for c in cards if c.get("position")]
     tot = sum(W(c) for c in held)
-    seg = "; ".join(f"{x['stance_tr']} %{tr_n(x['weight_pct'], 0)} ({x['n']} hisse)" for x in counts if x["weight_pct"] > 0)
+    seg = "; ".join(_tr("{0} %{1} ({2} hisse)", x['stance_tr'], tr_n(x['weight_pct'], 0), x['n']) for x in counts if x["weight_pct"] > 0)
     # the market has its own block (board["market"]["text"]); the headline is about the holdings
-    head = f"Hisse pozisyonları (portföy ağırlığı %{tr_n(tot, 0)}): {seg}" if seg else f"{len(cards)} hisse için karar hesaplandı"
-    head += f". Öncelik: {_lc(agenda[0]['text'].rstrip('.'))}." if agenda else "."
+    head = _tr("Hisse pozisyonları (portföy ağırlığı %{0}): {1}", tr_n(tot, 0), seg) if seg else _tr("{0} hisse için karar hesaplandı", len(cards))
+    head += _tr(". Öncelik: {0}.", _lc(text_op(agenda[0]['text'], "nodot"))) if agenda else "."
     return {"as_of": p.get("as_of") or max((c["as_of"] for c in cards if c.get("as_of")), default=None), "headline": head, "market": market,
             "stance_counts": counts, "agenda": agenda,
             "changes": [{"symbol": c["symbol"], "from_tr": c["changed"]["from_tr"], "to_tr": c["stance_tr"], "day": c["changed"]["day"]}
@@ -843,10 +836,9 @@ def _recent_loss(ctx: dict) -> dict | None:
             return None
         pl = behavior.compute()["post_loss"]
         a, b = pl["after"], pl["base"]
-        txt = f"Son {behavior.POST_LOSS_DAYS} günde zararla kapanan işlem var ({', '.join(sorted({t['symbol'] for t in recent}))})."
+        txt = _tr("Son {0} günde zararla kapanan işlem var ({1}).", behavior.POST_LOSS_DAYS, ', '.join(sorted({t['symbol'] for t in recent})))
         if a["n"] and a.get("exp") is not None and b.get("exp") is not None:
-            txt += (f" Geçmişte zarardan sonraki {behavior.POST_LOSS_DAYS} gün içinde açılan {a['n']} işlemin ortalama sonucu {tr_n(a['exp'], 0, True)}$, "
-                    f"diğerlerinin {tr_n(b['exp'], 0, True)}$; yeni işlemden önce ön kontrolü kullan.")
+            txt += (_tr(" Geçmişte zarardan sonraki {0} gün içinde açılan {1} işlemin ortalama sonucu {2}$, diğerlerinin {3}$; yeni işlemden önce ön kontrolü kullan.", behavior.POST_LOSS_DAYS, a['n'], tr_n(a['exp'], 0, True), tr_n(b['exp'], 0, True)))
         return {"text": txt, "symbols": sorted({t["symbol"] for t in recent})}
     except Exception:  # noqa: BLE001
         log.exception("karar: behavior check failed")
@@ -886,7 +878,7 @@ def guard(text, facts: list[dict], max_words: int) -> str | None:
         return None
     allowed = set(ALLOW_NUMS)
     for f in facts:
-        allowed |= _numbers(json.dumps(f, ensure_ascii=False, default=str))
+        allowed |= _numbers(json.dumps(render_deep(f, "tr"), ensure_ascii=False, default=str))
     bad = _numbers(text) - allowed
     if bad:
         log.warning("karar comment rejected (%s): %s", bad, text[:160])
@@ -976,7 +968,7 @@ def _changed(card: dict) -> dict | None:
     r = db.query_one("SELECT stance, as_of FROM verdicts WHERE symbol = ? AND as_of < ? ORDER BY as_of DESC, id DESC LIMIT 1",
                      (card["symbol"], card["as_of"]))
     if r and r["stance"] != card["stance"] and r["stance"] in STANCES:
-        return {"from": r["stance"], "from_tr": STANCES[r["stance"]][0], "day": card["as_of"]}
+        return {"from": r["stance"], "from_tr": _tr(STANCES[r["stance"]][0]), "day": card["as_of"]}
     return None
 
 
@@ -1008,7 +1000,7 @@ def board() -> dict | None:
 
 def history(symbol: str, limit: int = 30) -> list[dict]:
     rows = db.query("SELECT id, created_at, as_of, price, stance FROM verdicts WHERE symbol = ? ORDER BY id DESC LIMIT ?", (symbol.upper(), limit))
-    return [dict(r) | {"stance_tr": STANCES.get(r["stance"], (r["stance"], "neu", 0))[0], "tone": STANCES.get(r["stance"], ("", "neu", 0))[1]} for r in rows]
+    return [dict(r) | {"stance_tr": _tr(STANCES[r["stance"]][0]) if r["stance"] in STANCES else r["stance"], "tone": STANCES.get(r["stance"], ("", "neu", 0))[1]} for r in rows]
 
 
 def run(symbols: list[str] | None = None, use_llm: bool = True, completer=None) -> dict | None:
@@ -1051,7 +1043,7 @@ def brief(card: dict | None) -> dict | None:
             "next": card.get("next", [])[:3], "todo": [x["text"] for x in card.get("todo", [])[:3]],
             "weight_pct": None if pos.get("weight") is None else round(pos["weight"], 1),
             "unreal_pct": None if pos.get("unreal_pct") is None else round(pos["unreal_pct"], 1),
-            "note": "Kural tabanlı durum etiketi; alım/satım önerisi değildir."}
+            "note": _tr("Kural tabanlı durum etiketi; alım/satım önerisi değildir.")}
 
 
 # ── track record ─────────────────────────────────────────

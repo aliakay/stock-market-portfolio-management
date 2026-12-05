@@ -33,6 +33,7 @@ import httpx
 
 from . import db, portfolio, prices
 from .util import parse_dt, tr_n, utcnow_iso
+from .i18n import N_, _tr
 
 log = logging.getLogger(__name__)
 
@@ -46,15 +47,15 @@ TEILFREISTELLUNG = 0.30                 # equity funds (Aktienfonds)
 MAX_FX_GAP = 7                          # days: an ECB fixing older than this is "stale"
 REFRESH_EVERY = 6 * 3600                # auto-refresh attempts at most this often
 EPS = 1e-9
-DISCLAIMER = ("Vergi danışmanlığı değildir. Bu sayfa beyannameyi hazırlamak için bir tahmindir; kesin tutarlar ve "
-              "satır numaraları için resmi Anlage KAP / KAP-INV / SO talimatlarına bak ya da bir Steuerberater'a danış.")
-MAPPING_NOTE = "yaklaşık eşleme — resmi form talimatını kontrol et"
+DISCLAIMER = (N_("Vergi danışmanlığı değildir. Bu sayfa beyannameyi hazırlamak için bir tahmindir; kesin tutarlar ve "
+              "satır numaraları için resmi Anlage KAP / KAP-INV / SO talimatlarına bak ya da bir Steuerberater'a danış."))
+MAPPING_NOTE = N_("yaklaşık eşleme — resmi form talimatını kontrol et")
 POTS = {
-    "aktien": "Hisse (Aktien)",
-    "fonds": "Fon / ETF (KAP-INV)",
-    "sonstige": "Diğer (sonstige)",
-    "krypto": "Kripto ≤ 1 yıl (§23)",
-    "krypto_frei": "Kripto > 1 yıl (vergisiz)",
+    "aktien": N_("Hisse (Aktien)"),
+    "fonds": N_("Fon / ETF (KAP-INV)"),
+    "sonstige": N_("Diğer (sonstige)"),
+    "krypto": N_("Kripto ≤ 1 yıl (§23)"),
+    "krypto_frei": N_("Kripto > 1 yıl (vergisiz)"),
 }
 POT_OF_ASSET = {"stock": "aktien", "etf": "fonds", "option": "sonstige", "crypto": "krypto"}
 TAX_NOTE = re.compile(r"TAX|WITHHOLD|QUELLENSTEUER", re.I)
@@ -136,7 +137,7 @@ def fx_refresh() -> dict:
             name = next(n for n in z.namelist() if n.lower().endswith(".csv"))
             rows = parse_ecb_csv(z.read(name).decode("utf-8", "replace"), _needed_currencies())
             if not rows:
-                raise ValueError("ECB dosyası boş")
+                raise ValueError(_tr("ECB dosyası boş"))
             with db.tx() as c:
                 c.executemany("INSERT OR REPLACE INTO fx_ecb(day, ccy, rate) VALUES (?,?,?)", rows)
             _set_meta("fetched_at", utcnow_iso())
@@ -144,14 +145,14 @@ def fx_refresh() -> dict:
             return {"ok": True, "source": "ECB", "rows": len(rows), "last_day": last}
         except Exception as exc:  # noqa: BLE001 - network / format; fall back to Yahoo
             log.warning("ECB fx download failed: %s", type(exc).__name__)
-            err = f"ECB indirilemedi ({type(exc).__name__})"
+            err = _tr("ECB indirilemedi ({0})", type(exc).__name__)
         try:
             first = portfolio.first_day()
             st = date.fromisoformat(first) - timedelta(days=15) if first else None
             n = prices.refresh(["EURUSD=X"], start=st, full=True).get("EURUSD=X", 0)
             return {"ok": n > 0, "source": "Yahoo EURUSD=X", "rows": n, "error": err}
         except Exception as exc:  # noqa: BLE001
-            return {"ok": False, "source": None, "rows": 0, "error": f"{err}; Yahoo da başarısız ({type(exc).__name__})"}
+            return {"ok": False, "source": None, "rows": 0, "error": _tr("{0}; Yahoo da başarısız ({1})", err, type(exc).__name__)}
 
 
 def _maybe_refresh() -> None:
@@ -333,8 +334,7 @@ def _compute() -> dict:
             if m["asset"] == "crypto":
                 row["free_from"] = _plus_year(min(lot["day"] for lot in ls))
             if m["asset"] == "option" and m.get("expiry") and m["expiry"] < end and m["expiry"][:4] == str(year):
-                _issue(b, f"{sym}: vadesi ({m['expiry']}) geçmiş açık opsiyon. Değersiz sona erdiyse Termingeschäft zararı "
-                          "olarak beyan edilebilir; burada hesaba katılmadı.")
+                _issue(b, _tr("{0}: vadesi ({1}) geçmiş açık opsiyon. Değersiz sona erdiyse Termingeschäft zararı olarak beyan edilebilir; burada hesaba katılmadı.", sym, m['expiry']))
             b["open_lots"].append(row)
 
     for e in events:
@@ -364,16 +364,15 @@ def _compute() -> dict:
             elif kind == "adjustment":
                 if e.get("symbol"):
                     b["income"].append(base | {"type": "corp_cash"})
-                    _issue(b, f"{e['symbol']}: kurumsal işlem nakdi ({note or 'adjustment'}, {tr_n(amt)} {ccy}) sıfır maliyetle "
-                              "'Diğer' potuna kazanç olarak yazıldı; sınıflandırma doğrulanamadı.", "info", day)
+                    _issue(b, _tr("{0}: kurumsal işlem nakdi ({1}, {2} {3}) sıfır maliyetle 'Diğer' potuna kazanç olarak yazıldı; sınıflandırma doğrulanamadı.", e['symbol'], note or 'adjustment', tr_n(amt), ccy), "info", day)
                 else:
-                    _issue(b, f"Sembolsüz düzeltme kaydı ({tr_n(amt)} {ccy}, {note or '—'}) vergi hesabına alınmadı.", "info", day)
+                    _issue(b, _tr("Sembolsüz düzeltme kaydı ({0} {1}, {2}) vergi hesabına alınmadı.", tr_n(amt), ccy, note or '—'), "info", day)
             elif kind == "fee":
                 if eur is not None:
                     b["custody_fees_eur"] += -eur
                 b["custody_fees_n"] += 1
             if fr is None and kind in ("dividend", "interest", "adjustment"):
-                _issue(b, f"{day}: {ccy} kuru yok, {kind} tutarı EUR'ya çevrilemedi (doğrulanamadı).", "warn", day)
+                _issue(b, _tr("{0}: {1} kuru yok, {2} tutarı EUR'ya çevrilemedi (doğrulanamadı).", day, ccy, kind), "warn", day)
             continue
 
         # trade
@@ -384,13 +383,12 @@ def _compute() -> dict:
         q, unit = e["qty"] * f, e["price"] / f
         fr = fx.rate(e["currency"], day)
         if fr is None:
-            _issue(b, f"{sym} {day}: {e['currency']} kuru yok; EUR tutarı doğrulanamadı.", "warn", day)
+            _issue(b, _tr("{0} {1}: {2} kuru yok; EUR tutarı doğrulanamadı.", sym, day, e['currency']), "warn", day)
         book = lots.setdefault(sym, [])
         if e["side"] == "BUY":
             cost = q * unit * mult + (e["fees"] or 0)
             if e["price"] == 0:
-                _issue(b, f"{sym} {day}: fiyatı 0 olan giriş (kurumsal işlem: {e.get('note') or '—'}); maliyet 0 kabul edildi, "
-                          "gerçek maliyet dağılımı doğrulanamadı.", "info", day)
+                _issue(b, _tr("{0} {1}: fiyatı 0 olan giriş (kurumsal işlem: {2}); maliyet 0 kabul edildi, gerçek maliyet dağılımı doğrulanamadı.", sym, day, e.get('note') or '—'), "info", day)
             book.append({"qty": q, "qty0": q, "day": day, "cost_ccy": cost, "cost_eur": cost / fr["rate"] if fr else None,
                          "rate": fr and fr["rate"], "trade_id": e["id"]})
             continue
@@ -401,8 +399,7 @@ def _compute() -> dict:
         excess = 0.0
         if q > held + 1e-6:
             excess = q - held
-            _issue(b, f"{sym} {day}: eldekinden fazla satış ({q:g} > {held:g}); fazlası ({excess:g}) yok sayıldı — "
-                      "eksik alım kaydı veya açığa satış olabilir.", "warn", day)
+            _issue(b, _tr("{0} {1}: eldekinden fazla satış ({2:g} > {3:g}); fazlası ({4:g}) yok sayıldı — eksik alım kaydı veya açığa satış olabilir.", sym, day, q, held, excess), "warn", day)
             scale = held / q if q else 0
             q, gross, fee = held, gross * scale, fee * scale
         if q <= EPS:
@@ -584,28 +581,27 @@ def _mapping(b: dict) -> list[dict]:
     rows = [
         {"form": "Anlage KAP", "field": "Kapitalerträge, die nicht dem inländischen Steuerabzug unterlegen haben "
                                         "(ausländische Kapitalerträge)", "value": kap,
-         "note": "brüt temettü + faiz + kâr eden hisse/diğer satış netleri (KAP-INV hariç)"},
+         "note": _tr("brüt temettü + faiz + kâr eden hisse/diğer satış netleri (KAP-INV hariç)")},
         {"form": "Anlage KAP", "field": "davon: Gewinne aus Aktienveräußerungen", "value": max(0.0, S),
-         "note": "hisse potu yıl içi net kârı (pozitifse)"},
+         "note": _tr("hisse potu yıl içi net kârı (pozitifse)")},
         {"form": "Anlage KAP", "field": "Verluste aus der Veräußerung von Aktien", "value": max(0.0, -S),
-         "note": "hisse potu yıl içi net zararı (pozitif sayı olarak)"},
+         "note": _tr("hisse potu yıl içi net zararı (pozitif sayı olarak)")},
         {"form": "Anlage KAP", "field": "Verluste ohne Verluste aus der Veräußerung von Aktien", "value": max(0.0, -other),
-         "note": "opsiyon/kurumsal işlem vb. net zarar"},
+         "note": _tr("opsiyon/kurumsal işlem vb. net zarar")},
     ]
     if opt:
         rows.append({"form": "Anlage KAP", "field": "davon: Gewinne / Verluste aus Termingeschäften", "value": opt_net,
-                     "note": "opsiyon satışları (yukarıdaki toplamların içinde)"})
+                     "note": _tr("opsiyon satışları (yukarıdaki toplamların içinde)")})
     rows.append({"form": "Anlage KAP", "field": "Anrechenbare noch nicht angerechnete ausländische Steuern", "value": d["wht"],
-                 "note": "ABD stopajı " + ("(tahmini: net temettü / 0,85 × %15)" if d["assumed"] else "(kayıtlardan)")})
+                 "note": _tr("ABD stopajı ") + (_tr("(tahmini: net temettü / 0,85 × %15)") if d["assumed"] else _tr("(kayıtlardan)"))})
     if p["fonds"]["n"] or d["fund_dist"]:
         rows.append({"form": "Anlage KAP-INV", "field": "Gewinne/Verluste aus der Veräußerung von Anteilen an Aktienfonds",
-                     "value": p["fonds"]["net"], "note": "Teilfreistellung öncesi brüt; %30'u Finanzamt düşer (hisse fonu varsayımı)"})
-        rows.append({"form": "Anlage KAP-INV", "field": "Ausschüttungen aus Aktienfonds", "value": d["fund_dist"],
-                     "note": "ETF dağıtımları (brüt)"})
+                     "value": p["fonds"]["net"], "note": _tr("Teilfreistellung öncesi brüt; %30'u Finanzamt düşer (hisse fonu varsayımı)")})
+        rows.append({"form": "Anlage KAP-INV", "field": _tr("Ausschüttungen aus Aktienfonds"), "value": d["fund_dist"],
+                     "note": _tr("ETF dağıtımları (brüt)")})
     if p["krypto"]["n"] or p["krypto_frei"]["n"]:
-        rows.append({"form": "Anlage SO", "field": "Private Veräußerungsgeschäfte – andere Wirtschaftsgüter (Kryptowerte): "
-                                                   "Gewinn/Verlust", "value": p["krypto"]["net"],
-                     "note": "yalnız 1 yıl içinde satılan lotlar; >1 yıl vergisiz"})
+        rows.append({"form": "Anlage SO", "field": _tr("Private Veräußerungsgeschäfte – andere Wirtschaftsgüter (Kryptowerte): Gewinn/Verlust"), "value": p["krypto"]["net"],
+                     "note": _tr("yalnız 1 yıl içinde satılan lotlar; >1 yıl vergisiz")})
     return rows
 
 
@@ -647,26 +643,18 @@ def report(year: int | None = None, *, refresh_fx: bool = True) -> dict:
     stale = [d for d in data["fx_stale"] if d.startswith(str(year))]
     missing = [d for d in data["fx_missing"] if d.startswith(str(year))]
     if missing:
-        issues.insert(0, {"level": "warn", "day": None, "text": f"{len(missing)} gün için kur bulunamadı (ör. {missing[0]}); "
-                                                                 "bu işlemler doğrulanamadı. `borsa-radar vergi fx-refresh` dene."})
+        issues.insert(0, {"level": "warn", "day": None, "text": _tr("{0} gün için kur bulunamadı (ör. {1}); bu işlemler doğrulanamadı. `borsa-radar vergi fx-refresh` dene.", len(missing), missing[0])})
     if stale:
-        issues.insert(0, {"level": "warn", "day": None, "text": f"{len(stale)} gün için güncel ECB kuru yok, en son kur kullanıldı "
-                                                               f"(ör. {stale[0]})."})
+        issues.insert(0, {"level": "warn", "day": None, "text": _tr("{0} gün için güncel ECB kuru yok, en son kur kullanıldı (ör. {1}).", len(stale), stale[0])})
     if "Yahoo" in data["fx_used"]:
-        issues.append({"level": "info", "day": None, "text": "Bazı günlerde ECB kuru yerine Yahoo EURUSD=X kapanışı kullanıldı "
-                                                             "(resmi değil)."})
+        issues.append({"level": "info", "day": None, "text": _tr("Bazı günlerde ECB kuru yerine Yahoo EURUSD=X kapanışı kullanıldı (resmi değil).")})
     if b["custody_fees_n"]:
-        issues.append({"level": "info", "day": None, "text": f"{b['custody_fees_n']} saklama ücreti ({tr_n(b['custody_fees_eur'])} €) "
-                                                             "düşülmedi: Sparer-Pauschbetrag dışında gider (Werbungskosten) indirilemez."})
+        issues.append({"level": "info", "day": None, "text": _tr("{0} saklama ücreti ({1} €) düşülmedi: Sparer-Pauschbetrag dışında gider (Werbungskosten) indirilemez.", b['custody_fees_n'], tr_n(b['custody_fees_eur']))})
     if b["div"]["assumed"] and b["div"]["n"]:
-        issues.append({"level": "info", "day": None, "text": "Revolut temettüleri net (ABD %15 stopajı düşülmüş) gösteriyor; brüt tutar "
-                                                             "ve mahsup edilebilir stopaj tahmini. ABD dışı şirketlerde oran farklı "
-                                                             "olabilir; Revolut yıllık vergi raporuyla karşılaştır."})
+        issues.append({"level": "info", "day": None, "text": _tr("Revolut temettüleri net (ABD %15 stopajı düşülmüş) gösteriyor; brüt tutar ve mahsup edilebilir stopaj tahmini. ABD dışı şirketlerde oran farklı olabilir; Revolut yıllık vergi raporuyla karşılaştır.")})
     tx_n = sum(1 for _ in sales)
     st = b["steps"]
-    summary = (f"{year}{' (yıl bitmedi, ara tahmin)' if out['running'] else ''}: {len({s['id'] for s in sales})} satış · hisse potu "
-               f"{tr_n(b['pots']['aktien']['net'], 2, sign=True)} € · diğer {tr_n(st['other_total'], 2, sign=True)} € · "
-               f"vergiye tabi {tr_n(st['taxable'])} € · tahmini vergi {tr_n(st['tax'])} €")
+    summary = (_tr("{0}{1}: {2} satış · hisse potu {3} € · diğer {4} € · vergiye tabi {5} € · tahmini vergi {6} €", year, _tr(' (yıl bitmedi, ara tahmin)') if out['running'] else '', len({s['id'] for s in sales}), tr_n(b['pots']['aktien']['net'], 2, sign=True), tr_n(st['other_total'], 2, sign=True), tr_n(st['taxable']), tr_n(st['tax'])))
     last_rate_day = max((s["sell_rate_day"] for s in sales if s["sell_rate_day"]), default=None)
     return out | {
         "empty": False, "sales": sales, "n_sales": tx_n, "pots": b["pots"], "steps": st, "div": b["div"], "dividends": b["dividends"],
@@ -722,7 +710,7 @@ def csv(year: int | None = None) -> str:
         w.writerow([s["day"], "satis", s["symbol"], s["asset"], s["pot"], _de(s["qty"], 6), s["currency"], _de(s["cost_ccy"]),
                     _de(s["proceeds_ccy"]), _de(s["gain_ccy"]), _de(s["cost_eur"]), _de(s["proceeds_eur"]), _de(s["gain_eur"]),
                     _de(s["hold_days"], 0), s["first_buy"], s["last_buy"], _de(s["sell_rate"], 4), s["sell_rate_day"] or "",
-                    s["sell_rate_src"] or "", f"fazla satis {s['excess']:g} yok sayildi" if s["excess"] else ""])
+                    s["sell_rate_src"] or "", _tr("fazla satis {0:g} yok sayildi", s['excess']) if s["excess"] else ""])
     data = _all()["years"][r["year"]]
     for i in sorted(data["income"], key=lambda i: i["day"]):
         fr = i["fx"] or {}

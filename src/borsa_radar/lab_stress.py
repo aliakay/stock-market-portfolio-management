@@ -29,6 +29,7 @@ import numpy as np
 
 from . import db, lab, lab_data
 from .util import utcnow_iso
+from .i18n import N_, _tr
 
 CURSOR = "lab_stress"
 TEST_FROM = lab.TRAIN_END + 1
@@ -43,8 +44,8 @@ RULES = {
     "random": {"draws": 2000, "seed": 20261117, "pct_min": 95.0, "z_floor": 1.645},
 }
 
-TEST_NAMES = {"fee": "Maliyet taraması", "starts": "Her başlangıç günü", "rank": "Seçim / sınav sırası",
-              "random": "Rastgele girişe karşı"}
+TEST_NAMES = {"fee": N_("Maliyet taraması"), "starts": N_("Her başlangıç günü"), "rank": N_("Seçim / sınav sırası"),
+              "random": N_("Rastgele girişe karşı")}
 
 
 # ── bookkeeping: hashes, attempts, journal ─────────────────
@@ -308,7 +309,7 @@ def run(progress=None, hist=None, universe: str = "pit") -> dict:
     if hist is None:
         mode, hist, members = lab_data.universe(universe)
     data = collect(hist, live, progress=progress, members=members)
-    record_attempts([s.key for s in data["grid"]], "stres ızgarası")
+    record_attempts([s.key for s in data["grid"]], _tr("stres ızgarası"))
     n_att = attempt_count()
     cal, closes = data["cal"], data["closes"]
     table = {s.key: {"train": _summ(data["aggs"][s.key], 20060101, lab.TRAIN_END), "test": _summ(data["aggs"][s.key], TEST_FROM)}

@@ -14,6 +14,7 @@ import httpx
 from .. import db
 from ..util import iso, parse_dt, sha, utcnow
 from .news import keywords
+from ..i18n import _tr
 
 log = logging.getLogger(__name__)
 BASE = "https://www.federalregister.gov/api/v1/documents.json"
@@ -71,7 +72,7 @@ def collect() -> int:
             continue
         pub = parse_dt(d["publication_date"] + "T10:00:00-05:00")  # FR publishes ~ morning ET
         agencies = ", ".join(a.get("name", "") for a in d.get("agencies") or [] if a.get("name"))
-        kind = d.get("subtype") or {"RULE": "Kural", "PRORULE": "Taslak kural", "NOTICE": "Duyuru", "PRESDOCU": "Başkanlık belgesi"}.get(d["type"], d["type"])
+        kind = d.get("subtype") or {"RULE": _tr("Kural"), "PRORULE": _tr("Taslak kural"), "NOTICE": _tr("Duyuru"), "PRESDOCU": _tr("Başkanlık belgesi")}.get(d["type"], d["type"])
         status = "backfill" if first_run or pub < utcnow() - timedelta(days=2) else "pending"
         eid = db.insert_event(
             type="reg", source=f"Federal Register · {agencies[:60]}", url=d.get("html_url"),

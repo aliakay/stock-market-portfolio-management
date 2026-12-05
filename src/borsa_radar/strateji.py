@@ -23,6 +23,7 @@ import numpy as np
 
 from . import config, db, lab, prices
 from .util import utcnow_iso
+from .i18n import N_, _tr
 
 log = logging.getLogger(__name__)
 RESULTS_KEY = "lab_results"
@@ -49,15 +50,15 @@ def _strategy(code: str, name: str, spec: lab.Spec, what: str) -> Strategy:
 # the worst trade and a 30-session limit raised the win rate in every family), then judged once on 2017 → today.
 # Stage results: borsa-radar lab run (stored record) · research notes in the README "Strateji laboratuvarı" section.
 STRATEGIES: list[Strategy] = [
-    _strategy("derin", "Derin düşüş alımı",
+    _strategy("derin", N_("Derin düşüş alımı"),
               lab.Spec("derin", "crsi", 15, "above_entry", mode="limit", limit=0.06, hold=30, macro="all"),
-              "Uzun vadede yükselen, likit bir hisse birkaç günde sert satıldığında, panik satışın içine kapanışın %6 altından limit "
+              N_("Uzun vadede yükselen, likit bir hisse birkaç günde sert satıldığında, panik satışın içine kapanışın %6 altından limit "
               "emirle girer; fiyat alış maliyetinin üstünde kapattığı ilk günün ertesi sabahı çıkar. Piyasanın geneli bozukken "
-              "(S&P 500 200 günlük ortalamanın altında, VIX 30 üstü ya da kredi piyasası gerginken) sinyal üretmez."),
-    _strategy("geri", "Geri çekilme alımı",
+              "(S&P 500 200 günlük ortalamanın altında, VIX 30 üstü ya da kredi piyasası gerginken) sinyal üretmez.")),
+    _strategy("geri", N_("Geri çekilme alımı"),
               lab.Spec("geri", "crsi", 15, "above_entry", mode="limit", limit=0.04, hold=30, macro="all"),
-              "Derin düşüş alımıyla aynı kural, limit emir kapanışın %4 altında: daha sık dolar (yaklaşık üç kat işlem), "
-              "başarı oranı biraz daha düşük. İki strateji aynı fırsatlara bakar; bir hisse ikisinde birden sinyal verebilir."),
+              N_("Derin düşüş alımıyla aynı kural, limit emir kapanışın %4 altında: daha sık dolar (yaklaşık üç kat işlem), "
+              "başarı oranı biraz daha düşük. İki strateji aynı fırsatlara bakar; bir hisse ikisinde birden sinyal verebilir.")),
 ]
 
 

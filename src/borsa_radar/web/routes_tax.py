@@ -6,6 +6,7 @@ from datetime import date
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from ..i18n import _tr, tr_now
 
 router = APIRouter()
 
@@ -41,6 +42,6 @@ def vergi_fx_refresh(year: str | None = None):
     from .. import tax
     res = tax.fx_refresh()
     tax.invalidate()
-    m = (f"Kurlar güncellendi · {res.get('source')} · {res.get('rows', 0)} satır" if res.get("ok")
-         else f"Kur güncellenemedi: {res.get('error') or 'bilinmeyen hata'}")
+    m = (tr_now("Kurlar güncellendi · {0} · {1} satır", res.get('source'), res.get('rows', 0)) if res.get("ok")
+         else tr_now("Kur güncellenemedi: {0}", res.get('error') or 'bilinmeyen hata'))
     return RedirectResponse(f"/portfolio/vergi?year={_year(year)}&msg={quote(m)}", status_code=303)

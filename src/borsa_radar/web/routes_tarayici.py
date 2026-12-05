@@ -9,6 +9,7 @@ from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+from ..i18n import _tr, tr_now
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -72,7 +73,7 @@ def tarayici_save(name: str = Form(...), query: str = Form("")):
 def tarayici_delete(sid: int):
     from .. import screener
     screener.delete(sid)
-    return RedirectResponse("/tarayici?msg=" + quote("Kayıtlı tarama silindi"), status_code=303)
+    return RedirectResponse("/tarayici?msg=" + quote(tr_now("Kayıtlı tarama silindi")), status_code=303)
 
 
 @router.post("/tarayici/izle")
@@ -81,7 +82,7 @@ def tarayici_watch(symbol: str = Form(...), back: str = Form("")):
     try:
         r = tickers.add(symbol)
         threading.Thread(target=pipeline.collect_stocks, daemon=True).start()
-        note = "msg=" + quote(f"{r['symbol']} takibe alındı (haberler ve SEC dosyaları izlenecek)")
+        note = "msg=" + quote(tr_now("{0} takibe alındı (haberler ve SEC dosyaları izlenecek)", r['symbol']))
     except tickers.TickerError as exc:
         note = "err=" + quote(str(exc))
     return RedirectResponse(f"/tarayici?{back}&{note}", status_code=303)
@@ -101,4 +102,4 @@ def tarayici_run():
             finally:
                 _running.clear()
         threading.Thread(target=job, daemon=True).start()
-    return RedirectResponse("/tarayici?msg=" + quote("Tarama verisi yenileniyor; fiyatlar indirildiği için birkaç dakika sürer."), status_code=303)
+    return RedirectResponse("/tarayici?msg=" + quote(tr_now("Tarama verisi yenileniyor; fiyatlar indirildiği için birkaç dakika sürer.")), status_code=303)

@@ -15,16 +15,17 @@ from datetime import date
 import pandas as pd
 
 from . import config, db, portfolio, stockdata
+from .i18n import N_, _tr
 
 log = logging.getLogger(__name__)
 QUADS = {"Lider": "pos", "Zayıflayan": "warn", "Gecikmeli": "neg", "Toparlanan": "acc"}
 RISK_RATIOS = [  # (num, den, title, what, inverted)
-    ("XLK", "XLP", "Teknoloji / Temel tüketim", "risk iştahı", False),
-    ("SMH", "SPY", "Yarı iletken / S&P 500", "yarı iletken liderliği", False),
-    ("HYG", "TLT", "Yüksek getirili / Hazine", "kredi risk iştahı", False),
-    ("GLD", None, "Altın", "güvenli liman talebi (yükselişi risk-off)", True),
-    ("XLY", "XLP", "İhtiyari / Temel tüketim", "büyüme vs koruma", False),
-    ("SPHB", "SPLV", "Yüksek beta / Düşük volatilite", "oynak hisse iştahı", False),
+    ("XLK", "XLP", N_("Teknoloji / Temel tüketim"), N_("risk iştahı"), False),
+    ("SMH", "SPY", N_("Yarı iletken / S&P 500"), N_("yarı iletken liderliği"), False),
+    ("HYG", "TLT", N_("Yüksek getirili / Hazine"), N_("kredi risk iştahı"), False),
+    ("GLD", None, N_("Altın"), N_("güvenli liman talebi (yükselişi risk-off)"), True),
+    ("XLY", "XLP", N_("İhtiyari / Temel tüketim"), N_("büyüme vs koruma"), False),
+    ("SPHB", "SPLV", N_("Yüksek beta / Düşük volatilite"), N_("oynak hisse iştahı"), False),
 ]
 
 
@@ -75,7 +76,7 @@ def report(m, i: int | None = None) -> dict:
         return {"day": day, "rows": [], "missing": ["SPY"]}
     spy = adj["SPY"].dropna()
     rows, missing = [], []
-    universe = [(s, n, "Sektör") for s, n in config.SECTOR_ETFS.items()] + [(s, n, "Faktör / tema") for s, n in config.FACTOR_ETFS.items()]
+    universe = [(s, n, "Sektör") for s, n in config.SECTOR_ETFS.items()] + [(s, n, _tr("Faktör / tema")) for s, n in config.FACTOR_ETFS.items()]
     for sym, name, group in universe:
         if sym not in adj.columns or adj[sym].dropna().shape[0] < 140:
             missing.append(sym)
@@ -109,22 +110,20 @@ def report(m, i: int | None = None) -> dict:
             continue
         c1w, c1m = _pct(s, 5), _pct(s, 21)
         sig = -c1m if inv else c1m
-        lab = "RISK-ON" if sig is not None and sig > 2 else "RISK-OFF" if sig is not None and sig < -2 else "NÖTR"
+        lab = "RISK-ON" if sig is not None and sig > 2 else "RISK-OFF" if sig is not None and sig < -2 else _tr("NÖTR")
         risk.append({"title": title, "what": what, "pair": f"{num}/{den}" if den else num, "value": float(s.iloc[-1]),
                      "c1w": c1w, "c1m": c1m, "band": band_pos(s), "label": lab, "inverted": inv})
     on = sum(r["label"] == "RISK-ON" for r in risk)
     off = sum(r["label"] == "RISK-OFF" for r in risk)
-    mode = "RISK-ON" if on > off + 1 else "RISK-OFF" if off > on + 1 else "KARIŞIK"
+    mode = "RISK-ON" if on > off + 1 else "RISK-OFF" if off > on + 1 else _tr("KARIŞIK")
     by_quad = {q: [r["symbol"] for r in rows if r["quad"] == q] for q in QUADS}
     sectors = [r for r in rows if r["group"] == "Sektör"]
     lead = [r for r in sectors if r["quad"] == "Lider"]
     lag = [r for r in sectors if r["quad"] == "Gecikmeli"]
     if rows:
-        result = (f"Lider kadranda {len(by_quad['Lider'])}, gecikmeli kadranda {len(by_quad['Gecikmeli'])} fon; "
-                  f"sektörlerde öne çıkan {', '.join(r['symbol'] for r in lead[:3]) or 'yok'}, geride kalan {', '.join(r['symbol'] for r in lag[:3]) or 'yok'}. "
-                  f"Risk modu termometresi {mode.lower()} ({on} risk-on, {off} risk-off).")
+        result = (_tr("Lider kadranda {0}, gecikmeli kadranda {1} fon; sektörlerde öne çıkan {2}, geride kalan {3}. Risk modu termometresi {4} ({5} risk-on, {6} risk-off).", len(by_quad['Lider']), len(by_quad['Gecikmeli']), ', '.join(r['symbol'] for r in lead[:3]) or _tr('yok'), ', '.join(r['symbol'] for r in lag[:3]) or _tr('yok'), {'RISK-ON': 'risk-on', 'RISK-OFF': 'risk-off'}.get(mode) or _tr('karışık'), on, off))
     else:
-        result = "Rotasyon hesaplanamadı: sektör fonu fiyatları doğrulanamadı."
+        result = _tr("Rotasyon hesaplanamadı: sektör fonu fiyatları doğrulanamadı.")
     return {"day": day, "rows": rows, "by_quad": by_quad, "changes": [r for r in rows if r["changed"]],
             "risk": risk, "mode": mode, "on": on, "off": off, "result": result, "missing": missing,
             "mine": my_names(rows)}
