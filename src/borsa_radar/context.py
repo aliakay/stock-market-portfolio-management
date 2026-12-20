@@ -139,11 +139,17 @@ def karar_block() -> dict | None:
             "stocks": [karar.brief(c) for c in b.get("cards") or []]}
 
 
+def youtube_block(days: int = 3) -> list[dict]:
+    from . import youtube
+    return youtube.recent(days)
+
+
 def snapshot() -> dict:
     return {"base_url": config.PUBLIC_BASE_URL, "prices_day": (prices.last_update() or {}).get("day"),
             "portfolio": portfolio_block(), "regime": regime_block(), "setups": setups_block(),
             "risk": _safe(risk_block), "theses": _safe(thesis_block), "behavior": _safe(behavior_block), "price_alerts": _safe(alerts_block),
-            "karar": _safe(karar_block), "events_24h": events_block(), "calendar_72h": calendar_block()}
+            "karar": _safe(karar_block), "events_24h": events_block(), "calendar_72h": calendar_block(),
+            "youtube_3d": _safe(youtube_block)}
 
 
 def _karar_brief(sym: str) -> dict | None:
@@ -225,6 +231,13 @@ def text(snap: dict | None = None) -> str:
             out.append(f"- YENİ {c['symbol']} {c['name_tr']}: giriş {c['entry_lo']}-{c['entry_hi']}, stop {c['stop']}, H1 {c['t1']}, R:R 1:{c['rr']}")
         for c in st.get("open", []):
             out.append(f"- AÇIK {c['symbol']} {c['name_tr']} ({c['day']}): {c['status_tr']}")
+    try:
+        from . import youtube
+        yt = youtube.text_block()
+        if yt:
+            out.append(yt)
+    except Exception:  # noqa: BLE001
+        pass
     return "\n".join(out)
 
 

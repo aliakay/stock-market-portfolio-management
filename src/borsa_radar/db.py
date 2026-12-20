@@ -109,6 +109,34 @@ CREATE TABLE IF NOT EXISTS digests (
     UNIQUE(kind, day)
 );
 
+-- YouTube takibi: kanallar, videolar, altyazı ve LLM özeti
+CREATE TABLE IF NOT EXISTS yt_channels (
+    channel_id TEXT PRIMARY KEY,
+    handle     TEXT NOT NULL,
+    name       TEXT,
+    active     INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS yt_videos (
+    video_id     TEXT PRIMARY KEY,
+    channel_id   TEXT NOT NULL,
+    title        TEXT NOT NULL,
+    url          TEXT NOT NULL,
+    published_at TEXT,
+    first_seen   TEXT NOT NULL,
+    status       TEXT NOT NULL DEFAULT 'pending',   -- pending | transcribed | done | no_captions | error
+    attempts     INTEGER NOT NULL DEFAULT 0,
+    caption_lang TEXT,
+    transcript   TEXT,
+    summary      TEXT,
+    analysis     TEXT,                              -- JSON: stocks[], own_trades[]
+    symbols      TEXT,                              -- space separated, upper case
+    holdings     TEXT,                              -- mentioned symbols that are in the portfolio
+    error        TEXT,
+    analyzed_at  TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_yt_videos_pub ON yt_videos(published_at);
+
 CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
