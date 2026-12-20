@@ -13,8 +13,7 @@ REPORTS_DIR = APP_DIR / "reports"
 BACKUP_DIR = APP_DIR / "backups"
 DB_PATH = Path(os.environ.get("BORSA_RADAR_DB", DATA_DIR / "radar.db"))
 SECRETS_FILE = Path(os.environ.get("BORSA_RADAR_SECRETS", Path.home() / ".config" / "borsa-radar" / "secrets.env"))
-HERMES_ENV = Path.home() / ".hermes" / ".env"
-HERMES_BIN = os.environ.get("HERMES_BIN", str(Path.home() / ".local" / "bin" / "hermes"))
+CLAUDE_BIN = os.environ.get("CLAUDE_BIN", str(Path.home() / ".local" / "bin" / "claude"))
 
 
 def _env_value(raw: str) -> str:
@@ -141,15 +140,8 @@ DEFAULT_SETTINGS = {
 
 
 def telegram_credentials() -> tuple[str | None, str | None]:
-    """Reuse the Hermes Telegram bot (token + home chat) unless overridden."""
-    env = _read_env_file(HERMES_ENV)
-    token = secret("TELEGRAM_BOT_TOKEN") or env.get("TELEGRAM_BOT_TOKEN")
-    chat = (
-        secret("TELEGRAM_CHAT_ID")
-        or env.get("TELEGRAM_HOME_CHANNEL")
-        or (env.get("TELEGRAM_ALLOWED_USERS", "").split(",")[0] or None)
-    )
-    return token, chat
+    """Telegram bot token + chat id from the Radar's own secrets (env or secrets.env: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID)."""
+    return secret("TELEGRAM_BOT_TOKEN"), secret("TELEGRAM_CHAT_ID")
 
 
 def ensure_dirs() -> None:

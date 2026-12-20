@@ -1,4 +1,4 @@
-"""LLM calls through the local Hermes CLI (reuses the user's subscriptions / fallbacks)."""
+"""LLM calls through the local Claude Code CLI (`claude -p`, logged-in account)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import json
 import logging
 import re
 import subprocess
-import tempfile
+import shutil
 import threading
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -17,7 +17,7 @@ from .util import iso, utcnow
 
 log = logging.getLogger(__name__)
 
-# Dedicated empty cwd: no AGENTS.md is picked up, and sessions can be pruned by cwd.
+# Dedicated empty cwd: no CLAUDE.md / project settings are picked up.
 LLM_CWD = config.DATA_DIR / "llm-cwd"
 _sem = threading.Semaphore(2)
 
@@ -42,21 +42,28 @@ def usage_today() -> int:
     return row["calls"] if row else 0
 
 
+class RouteUnsupported(LLMError):
+    """This route cannot run on the Claude CLI; nothing was called, so it costs no budget."""
+
+
 def _run(prompt: str, provider: str, model: str, timeout: int, toolsets: str = "clarify") -> str:
-    if not hermes_available():          # no agent CLI installed: LLM text is skipped, every number still works
-        raise LLMError(f"LLM kapalı: {config.HERMES_BIN} bulunamadı (HERMES_BIN ile ayarlanır)")
+    if not claude_available():          # no Claude CLI installed: LLM text is skipped, every number still works
+        raise LLMError(f"LLM kapalı: {config.CLAUDE_BIN} bulunamadı (CLAUDE_BIN ile ayarlanır)")
+    if not model.startswith("claude"):
+        raise RouteUnsupported(f"{provider}:{model} Claude CLI ile çalışmaz")
     LLM_CWD.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(suffix=".json", delete=True) as usage:
-        cmd = [
-            config.HERMES_BIN, "-z", prompt,
-            "--provider", provider, "-m", model,
-            "-t", toolsets, "--ignore-rules",
-            "--usage-file", usage.name,
-        ]
-        proc = subprocess.run(cmd, cwd=LLM_CWD, capture_output=True, text=True, timeout=timeout)
+    cmd = [
+        config.CLAUDE_BIN, "-p", "--model", model,
+        "--output-format", "text", "--no-session-persistence", "--disable-slash-commands",
+        "--strict-mcp-config", "--tools", "WebSearch,WebFetch" if toolsets == "web" else "",
+    ]
+    if toolsets == "web":
+        cmd += ["--allowedTools", "WebSearch", "WebFetch"]
+    # prompt goes through stdin (no argv size limit); subprocess.TimeoutExpired propagates to complete()
+    proc = subprocess.run(cmd, input=prompt, cwd=LLM_CWD, capture_output=True, text=True, timeout=timeout)
     out = (proc.stdout or "").strip()
     if proc.returncode != 0 or not out:
-        raise LLMError(f"hermes exit={proc.returncode}: {(proc.stderr or out)[-400:]}")
+        raise LLMError(f"claude exit={proc.returncode}: {(proc.stderr or out)[-400:]}")
     return out
 
 
@@ -116,7 +123,7 @@ def default_routes() -> list[tuple[str, str]]:
 def complete(prompt: str, *, timeout: int = 240, toolsets: str = "clarify", priority: bool = False,
              budget: str = "paced", routes: list[tuple[str | None, str | None]] | None = None) -> tuple[str, str]:
     """Run a prompt; returns (text, model_label). Tries primary then fallback route.
-    toolsets="web" lets Hermes search the web (slower, more tokens).
+    toolsets="web" lets Claude search the web (slower, more tokens).
     budget: "paced" (default) follows the time-of-day allowance, "held" (portfolio news) may run AHEAD calls in
     front of it, "daily" may use the day's budget up to the digest reserve (manual requests),
     "priority" (= priority=True, digests) may use everything.
@@ -133,12 +140,14 @@ def complete(prompt: str, *, timeout: int = 240, toolsets: str = "clarify", prio
             try:
                 _bump_usage()
                 out = _run(prompt, provider, model, timeout, toolsets)
-                if not out.strip() or any(b in out for b in _BAD_REPLY):  # Hermes prints its own error text as a reply
+                if not out.strip() or any(b in out for b in _BAD_REPLY):  # the CLI may print its own error text as a reply
                     raise LLMError(f"unusable reply: {out[:120]}")
                 return out, f"{provider}:{model}"
             except (LLMError, subprocess.TimeoutExpired) as exc:
                 log.warning("LLM route %s:%s failed: %s", provider, model, exc)
                 last = exc
+                if isinstance(exc, RouteUnsupported):
+                    _bump_usage(-1)
                 if _REFUSED.search(str(exc)):
                     _bump_usage(-1)
                     m = _RETRY_AFTER.search(str(exc))
@@ -176,16 +185,5 @@ def complete_json(prompt: str, **kw):
     return parse_json(text), model
 
 
-def prune_sessions() -> None:
-    """Remove the one-shot sessions these calls leave in Hermes' session list."""
-    try:
-        subprocess.run(
-            [config.HERMES_BIN, "sessions", "prune", "--cwd", str(LLM_CWD), "--yes"],
-            capture_output=True, text=True, timeout=120,
-        )
-    except (subprocess.SubprocessError, OSError) as exc:
-        log.warning("session prune failed: %s", exc)
-
-
-def hermes_available() -> bool:
-    return Path(config.HERMES_BIN).exists()
+def claude_available() -> bool:
+    return Path(config.CLAUDE_BIN).exists()

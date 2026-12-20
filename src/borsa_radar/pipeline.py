@@ -10,7 +10,7 @@ from datetime import datetime
 
 from apscheduler.schedulers.background import BackgroundScheduler
 
-from . import analyzer, config, db, digest, llm, notifier, reactions, research, tickers
+from . import analyzer, config, db, digest, llm, notifier, reactions, research, tickers, youtube
 from .collectors import fedreg, kalshi, macro, news, positioning, ratings, sec, usaspending, xbrl
 from .util import us_extended_hours, utcnow_iso
 
@@ -220,7 +220,7 @@ def build_scheduler() -> BackgroundScheduler:
     s.add_job(_job("social", positioning.collect_social), "interval", minutes=30, id="social")
     s.add_job(_job("xbrl", xbrl.refresh), "interval", hours=3, id="xbrl")
     s.add_job(_job("usaspending", usaspending.collect), "cron", hour=8, minute=40, id="usaspending")
-    s.add_job(_job("prune_llm_sessions", llm.prune_sessions), "interval", minutes=30, id="prune_llm_sessions")
+    s.add_job(_job("youtube", youtube.collect), "interval", minutes=60, id="youtube")
     s.add_job(_job("prices_market", refresh_prices_if_market), "interval", minutes=15, id="prices_market")
     s.add_job(_job("prices_close", refresh_prices), "cron", hour="0,7", minute=15, id="prices_close")
     s.add_job(_job("market_regime", market_regime), "cron", day_of_week="tue-sat", hour=0, minute=25, id="market_regime")
