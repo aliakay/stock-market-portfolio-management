@@ -623,6 +623,21 @@ CREATE TABLE IF NOT EXISTS protect_history (
     body        TEXT NOT NULL              -- JSON
 );
 
+-- last scorecard valuation of each week (fairvalue_board.py)
+CREATE TABLE IF NOT EXISTS fair_value_weekly (
+    symbol      TEXT NOT NULL,
+    week        TEXT NOT NULL,             -- Monday
+    day         TEXT NOT NULL,             -- price day of the card
+    price       REAL NOT NULL,
+    fair        REAL NOT NULL,
+    upside      REAL NOT NULL,             -- %
+    trend       REAL NOT NULL,             -- 0-100
+    confidence  TEXT,
+    quadrant    TEXT NOT NULL,             -- ucuz_guclu | pahali_guclu | ucuz_kirik | pahali_kirik
+    created_at  TEXT NOT NULL,
+    PRIMARY KEY (symbol, week)
+);
+
 -- exit plan label per position and day (exits.py)
 CREATE TABLE IF NOT EXISTS label_history (
     symbol      TEXT NOT NULL,

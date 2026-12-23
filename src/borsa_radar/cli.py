@@ -743,7 +743,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     # plug-in commands: cli_ext_<name>.py exposing register(sub); loaded if present
     import importlib
-    for m in ("behavior", "precheck", "tax", "earnings", "peers", "notify", "karar", "lab", "fikir", "tara", "youtube", "signals", "report", "protect", "exits", "macro"):
+    for m in ("behavior", "precheck", "tax", "earnings", "peers", "notify", "karar", "lab", "fikir", "tara", "youtube", "signals", "report", "protect", "exits", "macro", "fairvalue"):
         try:
             importlib.import_module(f".cli_ext_{m}", __package__).register(sub)
         except ModuleNotFoundError as exc:
