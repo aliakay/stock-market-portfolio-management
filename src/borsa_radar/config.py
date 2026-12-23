@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import unicodedata
 from pathlib import Path
 from zoneinfo import ZoneInfo
 from .i18n import N_, _tr
@@ -61,7 +62,12 @@ HTTP_PORT = int(secret("BORSA_RADAR_PORT") or "8500")
 PUBLIC_BASE_URL = secret("BORSA_RADAR_URL") or f"http://localhost:{HTTP_PORT}"     # used in Telegram links
 
 # SEC asks automated clients to name themselves with a contact address: set SEC_USER_AGENT="Your Name you@example.com"
-SEC_USER_AGENT = secret("SEC_USER_AGENT") or "stock-market-portfolio-management research (set SEC_USER_AGENT)"
+def ascii_header(value: str) -> str:
+    """HTTP headers are ASCII: "Işık" → "Isik". One such letter used to make every SEC call fail before it was sent."""
+    return unicodedata.normalize("NFKD", value.replace("ı", "i")).encode("ascii", "ignore").decode()
+
+
+SEC_USER_AGENT = ascii_header(secret("SEC_USER_AGENT") or "stock-market-portfolio-management research (set SEC_USER_AGENT)")
 BROWSER_UA = "Mozilla/5.0 (X11; Linux x86_64) BorsaRadar/0.1"
 
 DEFAULT_TICKERS = ["AAPL", "MSFT", "NVDA", "AMZN", "GOOGL"]          # first-run watchlist; edit in the UI
