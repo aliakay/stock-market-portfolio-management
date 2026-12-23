@@ -15,9 +15,9 @@ Headlines are template sentences built by the server; no model writes them.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from . import db
+from . import config, db
 from .i18n import _tr, render_deep
 
 CURSOR = "claude_read_at"
@@ -168,6 +168,16 @@ def block(*, kinds: str | tuple[str, ...] = (), as_of: str | None, source, sever
     severity = max([severity] + [c["severity"] for c in crossed])
     return {"as_of": as_of, "source": source, "signal": color(severity), "severity": severity, "headline": headline, "metrics": metrics,
             "changes_since_last": changes(kinds), "thresholds_crossed": crossed, "next_check": next_check, "missing": missing or []} | extra
+
+
+def next_run(weekdays: tuple[int, ...], hour: int, minute: int, now: datetime | None = None) -> str:
+    """Local time of the next scheduled run (0 = Monday)."""
+    now = now or datetime.now(config.LOCAL_TZ)
+    for i in range(9):
+        d = (now + timedelta(days=i)).replace(hour=hour, minute=minute, second=0, microsecond=0)
+        if d > now and d.weekday() in weekdays:
+            return d.isoformat(timespec="minutes")
+    return ""
 
 
 def empty_block(source: str, command: str, next_check: str | None = None) -> dict:

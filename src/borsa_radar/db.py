@@ -613,6 +613,24 @@ CREATE TABLE IF NOT EXISTS deep_reports (
     body       TEXT NOT NULL               -- JSON
 );
 CREATE INDEX IF NOT EXISTS ix_deep_reports_sym ON deep_reports(symbol, id DESC);
+
+CREATE TABLE IF NOT EXISTS protect_history (
+    day         TEXT PRIMARY KEY,
+    market_risk REAL,
+    fragility   REAL,
+    beta_qqq    REAL,
+    created_at  TEXT NOT NULL,
+    body        TEXT NOT NULL              -- JSON
+);
+
+-- FRED / Yahoo / Atlanta Fed series behind the macro panels (raw values as published)
+CREATE TABLE IF NOT EXISTS macro_series (
+    series     TEXT NOT NULL,
+    day        TEXT NOT NULL,
+    value      REAL NOT NULL,
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY (series, day)
+);
 """
 
 

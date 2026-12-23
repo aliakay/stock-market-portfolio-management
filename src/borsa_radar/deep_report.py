@@ -17,9 +17,9 @@ import json
 import logging
 import re
 import statistics
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
-from . import config, db, prices, signals, stockdata as sd, technicals
+from . import db, prices, signals, stockdata as sd, technicals
 from .i18n import N_, _tr, render_deep
 from .karar import ALLOW_NUMS, BANNED
 from .util import fmt_local, iso, tr_n, utcnow, utcnow_iso
@@ -839,22 +839,16 @@ def brief(r: dict) -> dict:
             "changes": r.get("changes_since_last") or [], "missing_n": len(r["missing"]), "audit_status": r["audit"]["status"]}
 
 
-def next_weekly(now: datetime | None = None) -> str:
-    now = now or datetime.now(config.LOCAL_TZ)
-    d = now.replace(hour=3, minute=0, second=0, microsecond=0) + timedelta(days=(6 - now.weekday()) % 7)
-    return (d if d > now else d + timedelta(days=7)).isoformat(timespec="minutes")
-
-
 def context_block() -> dict:
     rows = db.query("SELECT body FROM deep_reports WHERE id IN (SELECT MAX(id) FROM deep_reports GROUP BY symbol)")
     own = held()
     reps = sorted((json.loads(r["body"]) for r in rows), key=lambda r: own.index(r["symbol"]) if r["symbol"] in own else 99)
     reps = [r for r in reps if r["symbol"] in own]
-    src = "SEC XBRL / 8-K, Yahoo, FMP"
+    src, nxt = "SEC XBRL / 8-K, Yahoo, FMP", signals.next_run((6,), 3, 0)
     if not reps:
-        return signals.empty_block(src, "report SYM --refresh", next_weekly())
+        return signals.empty_block(src, "report SYM --refresh", nxt)
     red = [r["symbol"] for r in reps if r["strip"]["red_indicators"]]
     return signals.block(kinds=KIND, as_of=min(r["as_of"] for r in reps), source=src, severity=0,
                          headline=_tr("{0} pozisyonun derin raporu var; {1} tanesinde kırmızı gösterge var.", len(reps), len(red)),
-                         metrics=[brief(r) for r in reps], next_check=next_weekly(),
+                         metrics=[brief(r) for r in reps], next_check=nxt,
                          missing=[_tr("{0}: rapor yok", s) for s in own if s not in {r["symbol"] for r in reps}])

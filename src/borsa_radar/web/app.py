@@ -131,7 +131,7 @@ def set_language(code: str, next: str = "/"):
 # One site: top-level sections, each with its own sub-tabs.
 NAV = [
     (N_("Bugün"), "/", [(N_("Bugün"), "/"), (N_("Karar"), "/karar")]),
-    (N_("Portföy"), "/portfolio", [(N_("Özet"), "/portfolio"), ("Risk", "/portfolio/risk"), (N_("Tez defteri"), "/tez"), (N_("İşlemler"), "/portfolio/trades"),
+    (N_("Portföy"), "/portfolio", [(N_("Özet"), "/portfolio"), ("Risk", "/portfolio/risk"), (N_("Koruma"), "/portfolio/koruma"), (N_("Tez defteri"), "/tez"), (N_("İşlemler"), "/portfolio/trades"),
                               (N_("Kapanan pozisyonlar"), "/portfolio/closed"), (N_("Davranış"), "/portfolio/davranis"),
                               (N_("İşlem öncesi kontrol"), "/portfolio/kontrol"), (N_("Vergi"), "/portfolio/vergi")]),
     (N_("Piyasa"), "/piyasa", [(N_("Rejim & Nabız"), "/piyasa"), (N_("Makro gelişmeler"), "/macro"), (N_("Takvim"), "/calendar")]),
@@ -940,7 +940,7 @@ def healthz():
 # ── plug-in routers: web/routes_<name>.py exposing `router` (APIRouter); loaded if present ──
 import importlib as _importlib  # noqa: E402
 
-for _m in ("behavior", "precheck", "tax", "earnings", "alerts", "karar", "strateji", "fikir", "tarayici", "derin"):
+for _m in ("behavior", "precheck", "tax", "earnings", "alerts", "karar", "strateji", "fikir", "tarayici", "derin", "koruma"):
     try:
         app.include_router(_importlib.import_module(f".routes_{_m}", __package__).router)
     except ModuleNotFoundError as _exc:

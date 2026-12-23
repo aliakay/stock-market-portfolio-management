@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Koruma · Borsa Radar') }}{% endblock %}
+{% block content %}
+<div class="pf-head"><div><h1 style="margin-bottom:2px">{{ _('Koruma') }}</h1>{% if r %}<p class="lede">{{ head }}</p>{% endif %}</div>
+  <form method="post" action="/portfolio/koruma/yeni"><button>{{ _('Yeniden hesapla') }}</button></form></div>
+{% if not r %}<div class="empty">{{ _('Henüz koruma hesabı yok.') }}</div>{% else %}
+<div class="stamp">T = <b>{{ r.as_of }}</b> · {{ r.source }}</div>
+<div class="tiles">
+  {% for x, t in ((r.market_risk, _('Piyasa riski')), (r.fragility, _('Kırılganlık'))) %}<div class="tile"><div class="lbl">{{ t }}</div><div class="val">{{ tn(x.score, 0) }}<span class="small muted">/100</span></div></div>{% endfor %}
+  <div class="tile"><div class="lbl">{{ _('Nasdaq betası (120 gün)') }}</div><div class="val">{{ tn(r.beta_qqq_120d) }}</div><div class="sub muted">{{ _('kapsam {0}', pc(r.beta_coverage_pct, 0)) }}</div></div>
+  {% if r.daily_band %}<div class="tile"><div class="lbl">{{ _('Tipik gün') }}</div><div class="val">±{{ r.daily_band.typical_usd|usd }}</div><div class="sub muted">{{ _('geniş bant ±{0}', r.daily_band.wide_usd|usd) }}</div></div>{% endif %}
+  {% for l in r.loss_if_qqq or [] %}<div class="tile"><div class="lbl">QQQ {{ pc(l.qqq_pct, 0) }}</div><div class="val neg">{{ l.usd|usd }}</div><div class="sub muted">{{ pc(l.pct, 1) }}</div></div>{% endfor %}
+</div>
+{% if r.missing %}<section class="panel hsec"><p class="muted">{{ _('Eksik') }}: {% for m in r.missing %}{{ m }}{% if not loop.last %} · {% endif %}{% endfor %}</p></section>{% endif %}
+<section class="panel hsec"><div class="sec-head"><h2>{{ _('Puanlar nereden geliyor') }}</h2></div>
+  <div class="table-scroll"><table class="compact"><tr><th>{{ _('Bileşen') }}</th><th class="num">{{ _('Değer') }}</th><th class="num">{{ _('Risk puanı') }}</th><th class="num">{{ _('Ağırlık') }}</th></tr>
+  {% for g in (r.market_risk, r.fragility) %}{% for p in g.parts.values() %}<tr><td>{{ p.name }}</td><td class="num">{{ tn(p.value) }}{{ p.unit }}</td><td class="num">{{ tn(p.score, 0) }}</td><td class="num">{{ pc(p.weight * 100, 0) }}</td></tr>{% endfor %}{% endfor %}</table></div>
+  {% if r.fragility.theme %}<p class="muted">{{ _('En büyük tema: {0}', r.fragility.theme) }}</p>{% endif %}</section>
+{% for ix, h in r.hedges.items() %}<section class="panel hsec"><div class="sec-head"><h2>{{ _('{0} put ile koruma', ix) }}</h2><span class="stamp">{{ _('vade {0} · kullanım {1} · prim {2}$', h.expiry, tn(h.strike, 0), tn(h.put_price)) }}</span></div>
+  <div class="table-scroll"><table class="compact"><tr><th>{{ _('Koruma') }}</th><th class="num">{{ _('Kontrat') }}</th><th class="num">{{ _('Maliyet') }}</th><th class="num">%</th><th class="num">{{ _('Collar net maliyet') }}</th><th class="num">{{ _('Ya da hisse azaltma') }}</th></tr>
+  {% for o in h.options %}<tr><td>{{ pc(o.cover_pct, 0) }}</td><td class="num">{{ o.contracts }} <span class="muted">({{ tn(o.contracts_exact) }})</span></td>{% if o.feasible %}<td class="num">{{ o.cost_usd|usd }}</td><td class="num">{{ pc(o.cost_pct) }}</td><td class="num">{{ o.collar.net_cost_usd|usd if o.collar else '—' }}</td>{% else %}<td class="num" colspan="3">{{ o.note }}</td>{% endif %}<td class="num">{{ o.reduce_instead.usd|usd }}</td></tr>{% endfor %}</table></div></section>{% endfor %}
+<section class="panel hsec"><div class="sec-head"><h2>{{ _('Önümüzdeki 14 gün') }}</h2></div>
+  {% for e in r.events_14d %}<div>{{ e['at']|local }} · {{ e.what }}{% if e.weight_pct is number %} <span class="muted">({{ pc(e.weight_pct, 1) }})</span>{% endif %}</div>{% else %}<p class="muted">—</p>{% endfor %}</section>
+<p class="muted small">{{ r.note }}</p>
+{% endif %}
+{% endblock %}
