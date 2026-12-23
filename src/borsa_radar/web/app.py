@@ -23,7 +23,7 @@ from fastapi.templating import Jinja2Templates
 from .. import analyzer, config, db, digest, hub, llm, market, market_report, notifier, pipeline, portfolio, prices, regime, scorecard, setups, technicals, tickers, research
 from ..collectors import macro, kalshi, xbrl, positioning
 from .. import importers, i18n
-from .. import alerts as _alerts, thesis as _thesis
+from .. import alerts as _alerts, portfolios, thesis as _thesis
 from ..i18n import N_, _tr, tr_now
 from ..util import ago, fmt_local, install_log_redaction, iso, us_market_open, utcnow
 
@@ -495,7 +495,7 @@ def portfolio_page(request: Request, msg: str = "", err: str = ""):
                   headline=portfolio.headline(perf), recent=portfolio.recent_summary(7), warnings=led.warnings,
                   n_closed=len(closed), avg_hold=sum(hold) / len(hold) if hold else None,
                   n_option=sum(1 for p in pos if p["asset"] == "option"), updated=prices.last_update(),
-                  subs=portfolio.subportfolios(), msg=msg, err=err)
+                  subs=portfolio.subportfolios(), pfs=portfolios.list_(), msg=msg, err=err)
 
 
 @app.get("/api/portfolio/chart")
@@ -619,6 +619,11 @@ def subs_edit(sub_id: int, name: str = Form(...), color: str = Form("")):
     except portfolio.LedgerError as exc:
         return _back("/portfolio/trades", err=str(exc))
     return _back("/portfolio/trades", _tr("Alt portföy güncellendi."))
+
+
+from . import routes_portfolios  # noqa: E402  (separate portfolios: /portfolio/p/…)
+
+app.include_router(routes_portfolios.router)
 
 
 # ── thesis notebook ──────────────────────────────────────

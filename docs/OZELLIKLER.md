@@ -20,6 +20,7 @@ takip eder; LLM ile analiz edip önemli olanları Telegram'dan bildirir; web ara
 | `web/` | FastAPI + Jinja arayüz, lightweight-charts grafik |
 | `prices.py` | Ortak günlük fiyat deposu (Yahoo, bölünme kayıtları); tüm motorlar buradan okur |
 | `portfolio.py` | İşlem defteri: alt portföyler, ortalama maliyet, realize K/Z, kapanan turlar, zaman ağırlıklı getiri, SPX/NDX/IXIC kıyası |
+| `portfolios.py` | Ayrı portföyler (gerçek ya da sanal) `/portfolio/p/KOD`: kendi JSONL defteri, SPY kıyası; ana portföyün hiçbir rakamına, izleme listesine ve uyarılara girmez. Komut: `borsa-radar portfolios`, satır biçimi README'de |
 | `importers/revolut.py` | Revolut hesap dökümü CSV içe aktarma (tekrar yüklemek güvenli) |
 | `stockdata.py` | FMP + Yahoo ham veri, `api_cache` tablosunda alınma zamanıyla önbellek (hata olursa son iyi kopya, "bayat" işaretli) |
 | `technicals.py` | Ortalama, RSI, ATR, oynaklık, S&P'ye göre güç, trend puanı (fiyat deposundan) |

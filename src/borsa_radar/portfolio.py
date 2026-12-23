@@ -237,6 +237,11 @@ def refresh_prices() -> dict[str, int]:
     st = date.fromisoformat(start) - timedelta(days=10) if start else None
     out = prices.refresh(price_symbols(), start=st)
     invalidate()
+    try:   # symbols of the separate portfolios get prices too (prices only: they never join the watchlist)
+        from . import portfolios
+        out = portfolios.refresh_prices(skip=out) | out
+    except Exception:  # noqa: BLE001 - must not break the real portfolio's refresh
+        log.exception("price refresh of the separate portfolios failed")
     return out
 
 
@@ -297,22 +302,34 @@ def build(force: bool = False) -> Ledger:
     return led
 
 
-def _build() -> Ledger:
-    subs = {s["id"]: s for s in subportfolios(include_archived=True)}
-    events = _load_events()
+def fx_rate(closes: dict[str, prices.Series], currency: str, base: str, day: str) -> float | None:
+    """`base` per 1 `currency` at the day's close; None when a rate is missing."""
+    if currency == base:
+        return 1.0
+
+    def usd(cur: str) -> float | None:
+        sym = prices.fx_symbol(cur)
+        if not sym:
+            return 1.0
+        return closes[sym].at(day) if closes.get(sym) else None
+    a, b = usd(currency), usd(base)
+    return a / b if a is not None and b else None
+
+
+def _build(events: list[dict] | None = None, subs: dict[int, dict] | None = None, out_ccy: str = "USD") -> Ledger:
+    """Replay the real ledger, or the given events of a separate portfolio (portfolios.py) reported in `out_ccy`."""
+    subs = {s["id"]: s for s in subportfolios(include_archived=True)} if subs is None else subs
+    events = _load_events() if events is None else events
     start = events[0]["_day"] if events else None
     syms = {e["symbol"] for e in events if e["_type"] == "trade"}
-    curs = {e["currency"] for e in events} - {"USD"}
+    curs = ({e["currency"] for e in events} | {out_ccy}) - {"USD"}
     closes = prices.series_many(syms | {prices.fx_symbol(c) for c in curs} | set(config.BENCHMARKS),
                                 (date.fromisoformat(start) - timedelta(days=10)).isoformat() if start else None)
     split_cache: dict = {}
     warnings: list[str] = []
 
     def fx(currency: str, day: str) -> float:
-        sym = prices.fx_symbol(currency)
-        if not sym:
-            return 1.0
-        v = closes.get(sym) and closes[sym].at(day)
+        v = fx_rate(closes, currency, out_ccy, day)
         if v is None:
             warnings.append(_tr("{0} kuru yok ({1}); 1 kabul edildi", currency, day))
             return 1.0

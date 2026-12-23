@@ -4,6 +4,7 @@
 {% if msg %}<div class="flash">{{ msg }}</div>{% endif %}
 {% if err %}<div class="flash err">{{ err }}</div>{% endif %}
 
+{% set pf_active = 'ANA' %}{% include "_pf_switch.html" %}
 <div class="pf-head">
   <div>
     <h1>{{ _('Portföy') }} {% set rb = regime_badge() %}{% if rb %}<a class="regime-chip {{ rb.tone }}" href="/piyasa" title="{{ _('Piyasa rejimi · T {0}', rb.day) }}">{{ _('Rejim:') }} <b>{{ rb.label }}</b> {{ rb.overall|round|int }}</a>{% endif %}</h1>

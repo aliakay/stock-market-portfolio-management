@@ -124,6 +124,12 @@ def alerts_block() -> list[dict]:
     return [{"id": a["id"], "alert": a["label"], "repeat": bool(a["repeat"])} for a in alerts.list_()]
 
 
+def virtual_block() -> list[dict]:
+    """Paper portfolios, never part of `portfolio`."""
+    from . import portfolios
+    return portfolios.context_block()
+
+
 def karar_block() -> dict | None:
     """Last stored Karar board in compact form (None = nothing computed yet)."""
     try:
@@ -178,6 +184,7 @@ def fairvalue_block() -> dict:
 def snapshot() -> dict:
     return {"base_url": config.PUBLIC_BASE_URL, "signals_unread": _safe(signals_block), "prices_day": (prices.last_update() or {}).get("day"),
             "portfolio": portfolio_block(), "regime": regime_block(), "setups": setups_block(),
+            "virtual_portfolios": _safe(virtual_block),
             "risk": _safe(risk_block), "theses": _safe(thesis_block), "behavior": _safe(behavior_block), "price_alerts": _safe(alerts_block),
             "karar": _safe(karar_block), "events_24h": events_block(), "calendar_72h": calendar_block(),
             "deep_reports": _safe(deep_reports_block), "protect": _safe(protect_block), "exits": _safe(exits_block), "macro": _safe(macro_block),
