@@ -152,6 +152,16 @@ def karar_job() -> None:
     karar.daily_job()
 
 
+def deep_reports_weekly() -> None:
+    from . import deep_report
+    deep_report.weekly_job()
+
+
+def deep_reports_nightly() -> None:
+    from . import deep_report
+    deep_report.nightly_job()
+
+
 def process() -> None:
     """Analyze → reactions → alerts → research queue → send."""
     analyzer.analyze_pending()
@@ -230,6 +240,8 @@ def build_scheduler() -> BackgroundScheduler:
     s.add_job(_job("karar", karar_job), "cron", day_of_week="tue-sat", hour=1, minute=25, id="karar")
     s.add_job(_job("ideas", ideas_weekly), "cron", day_of_week="sat", hour=9, minute=30, id="ideas")
     s.add_job(_job("screener", screener_job), "cron", day_of_week="tue-sat", hour=2, minute=40, id="screener")
+    s.add_job(_job("deep_reports", deep_reports_weekly), "cron", day_of_week="sun", hour=3, minute=0, id="deep_reports")
+    s.add_job(_job("deep_watch", deep_reports_nightly), "cron", day_of_week="tue-sat", hour=3, minute=20, id="deep_watch")
     # APScheduler combines day and day_of_week with AND: the first Sunday of every month
     s.add_job(_job("lab_audit", lab_audit), "cron", day="1-7", day_of_week="sun", hour=7, minute=0, id="lab_audit")
     s.add_job(_job("alerts_live", alerts_live), "interval", minutes=10, id="alerts_live")

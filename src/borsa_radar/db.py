@@ -601,6 +601,18 @@ CREATE TABLE IF NOT EXISTS signals (
     UNIQUE(kind, symbol, key)
 );
 CREATE INDEX IF NOT EXISTS ix_signals_changed ON signals(changed_at DESC);
+
+CREATE TABLE IF NOT EXISTS deep_reports (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    symbol     TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    as_of      TEXT NOT NULL,              -- close the report is based on
+    quarter    TEXT,                       -- newest reported quarter in it
+    model      TEXT,
+    status     TEXT NOT NULL,              -- ok | incomplete | model_unavailable | no_model
+    body       TEXT NOT NULL               -- JSON
+);
+CREATE INDEX IF NOT EXISTS ix_deep_reports_sym ON deep_reports(symbol, id DESC);
 """
 
 
