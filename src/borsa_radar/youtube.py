@@ -28,7 +28,20 @@ CHANNELS = [
     ("UCtpBpVlzN4fbgLKc-Zg-_aA", "@micro2macr0", "Micro2Macro"),
     ("UCrXj09uA0Nqv65st774NEKw", "@boraozkentlenasdaq", "Bora Özkent"),
     ("UCGBytjbMXiF1nbe6HD7iORQ", "@kanalfinans", "Kanal Finans"),
+    ("UCdw_hrRESHAuthNP9Pg8EIQ", "@DikkatBoğaÇıkabilir", "Dikkat Boğa Çıkabilir"),
+    ("UCU1l_gWfDhmvG2TgLMuK2ag", "@IntegralForexTV", "Integral ForexTV"),
+    ("UCW4Y4bPuafXwVEs0oly5vdw", "@MeseleEkonomi", "Mesele Ekonomi"),
+    ("UCFBpVaKCC0ajGps1vf0AgBg", "@humphrey", "Humphrey Yang"),
+    ("UCOErWFfNOQzXsgE7f5S_ULw", "@rationalreminder", "The Rational Reminder Podcast"),
+    ("UCDXTQ8nWmx_EhZ2v-kp7QxA", "@BenFelixCSI", "Ben Felix"),
+    ("UC9vUu4vlIlMC0dHQCTvQPbg", "@MoneyGuyShow", "The Money Guy Show"),
 ]
+# Gemini'nin ücretsiz kotası (günde ≈8 saat video) yetmezse önce bunlar özetlenir; diğerleri kalan kotayla.
+PRIORITY_CHANNELS = {
+    "UCtpBpVlzN4fbgLKc-Zg-_aA",   # Micro2Macro
+    "UCrXj09uA0Nqv65st774NEKw",   # Bora Özkent
+    "UCGBytjbMXiF1nbe6HD7iORQ",   # Kanal Finans
+}
 FEED = "https://www.youtube.com/feeds/videos.xml?channel_id={}"
 RECENT_DAYS = 3          # RSS'te bundan eski videolar işlenmez
 MAX_ATTEMPTS = 12        # altyazı çekme denemesi (bir tur ≈ 1 saat)
@@ -137,7 +150,7 @@ def _holdings() -> set[str]:
 
 
 SCHEMA_RULES = (
-    "Türkçe, AYRINTILI bir analiz yaz ve SADECE geçerli tek bir JSON nesnesi döndür (başka metin yok):\n"
+    "Video hangi dilde olursa olsun Türkçe, AYRINTILI bir analiz yaz ve SADECE geçerli tek bir JSON nesnesi döndür (başka metin yok):\n"
     '{"summary": "videonun ana tezi ve sonucu, 3-5 cümle", '
     '"flow": ["videoda söylenenlerin baştan sona ayrıntılı akışı; her madde bir konu, 2-5 cümle: ne dedi, hangi gerekçe ve rakamla"], '
     '"macro": [{"topic": "Fed|faiz|enflasyon|dolar|tahvil|büyüme|politika|diğer", "view": "konuşmacının görüşü, gerekçesi ve beklentisi"}], '
@@ -324,6 +337,7 @@ def process_pending() -> dict:
     res = {"transcribed": 0, "done": 0, "no_captions": 0, "retry": 0, "failed": 0}
     rows = db.query("""SELECT v.*, c.name AS channel_name FROM yt_videos v JOIN yt_channels c USING(channel_id)
                        WHERE v.status IN ('pending','transcribed') ORDER BY v.published_at""")
+    rows = sorted(rows, key=lambda r: r["channel_id"] not in PRIORITY_CHANNELS)   # kararlı sıralama: grup içinde tarih sırası korunur
     for r in rows:
         v = dict(r)
         if v["status"] == "pending":
