@@ -92,6 +92,17 @@ def fair_value(x: hub.Inputs, price: float | None) -> dict:
             "eps_fwd": eps_fwd, "growth": g}
 
 
+FAIR_FAR_PCT = 100     # a low-confidence fair value further than this from the price is not usable (below it: price over 2× fair)
+
+
+def fair_warning(fv: dict | None) -> str | None:
+    """Plain warning when the fair value must not be read as a number to act on, else None."""
+    up = (fv or {}).get("upside")
+    if up is None or fv.get("confidence") != "düşük" or (up <= FAIR_FAR_PCT and (1 + up / 100) * (1 + FAIR_FAR_PCT / 100) >= 1):
+        return None
+    return _tr("Adil değer doğrulanamadı: güven düşük ve fiyata uzaklığı {0}. Karar için kullanmayın.", hub.pct(up, 0))
+
+
 # ── dimensions ────────────────────────────────────────────
 
 def dim_temel(x: hub.Inputs) -> tuple[float | None, list]:

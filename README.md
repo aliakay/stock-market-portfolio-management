@@ -27,6 +27,7 @@ It runs on your own machine. Your trades, keys and database never leave it. The 
 | **Stock hub & scorecard** | Numbers, news, analysts, insiders, options map, fair value (`/h/NVDA`, `/h/NVDA/karne`) |
 | **Market** | Regime, breadth, sector rotation, factors, macro calendar, Fed odds (`/piyasa`, `/calendar`) |
 | **Idea lists** | Rule-based screens on SEC data (first profit, nearing profit …) with their measured historical edge (`/fikirler`) |
+| **Research list** | Symbols you only look at, apart from the watchlist: nightly scorecard, fair value, trend and the week's important events, no alerts or signals (`borsa-radar arastirma ekle MSFT`, `borsa-radar context --symbol MSFT --json`) |
 | **Strategy lab** | 20-year backtests, out-of-sample test, fee sweep, every-start-date test, random baselines; reject by default (`/setups/strateji`, `borsa-radar lab`) |
 | **News radar** | Company news, analyst actions, SEC filings, macro releases; optional LLM summaries and Telegram alerts (`/`, `/feed`) |
 | **Behavior & tax** | Trading-habit review, German capital-gains estimate (FIFO, EUR) (`/davranis`, `/vergi`) |

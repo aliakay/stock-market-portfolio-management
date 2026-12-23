@@ -25,7 +25,7 @@ def fikirler_page(request: Request, msg: str = ""):
         log.exception("ideas live record failed")
         live = {}
     bt = ideas.backtest_result()
-    return render(request, "fikirler.html", run=ideas.latest(), bt=bt, verdicts=ideas.verdicts(bt), live=live, screens=ideas.SCREENS,
+    return render(request, "fikirler.html", run=ideas.latest(), problem=ideas.problem(), bt=bt, verdicts=ideas.verdicts(bt), live=live, screens=ideas.SCREENS,
                   running=_running.is_set(), msg=msg)
 
 

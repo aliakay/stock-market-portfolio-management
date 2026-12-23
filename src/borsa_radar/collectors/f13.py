@@ -309,7 +309,7 @@ def brief(s: dict) -> dict:
 
 
 def context_block() -> dict:
-    nxt = signals.next_run((1, 2, 3, 4, 5), 3, 50)
+    nxt = signals.next_run((1, 2, 3, 4, 5), 4, 5)
     if not db.query_one("SELECT 1 FROM f13_filings LIMIT 1"):
         return signals.empty_block(_tr(SOURCE), "funds --json", nxt)
     r = compute()

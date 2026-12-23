@@ -31,10 +31,13 @@ import numpy as np
 
 from . import db, frames
 from .util import utcnow_iso
-from .i18n import N_, _tr
+from .i18n import N_, _tr, render
 
 log = logging.getLogger(__name__)
 CURSOR_BT = "ideas_backtest"
+CURSOR_PROBLEM = "ideas_problem"   # JSON {at, message} while the last scan failed or used old SEC data
+MIN_UNIVERSE = 1000          # ~4,000 companies have usable quarters; far fewer means broken input, not an empty market
+MIN_SHARE = 0.5              # … and so does under half of the last good scan, or of the candidates having a price
 MIN_REV_TTM = 50e6           # revenue over the last four quarters (shells and pre-revenue biotech out)
 LAG_DAYS = 50                # a quarter's 10-Q is public by then (large filers 40 days, small 45)
 LAG_DAYS_FY = 95             # a derived fiscal Q4 needs the 10-K (60-90 days)
@@ -236,20 +239,52 @@ def _yahoo(sym: str) -> dict:
 
 # ── live run ──────────────────────────────────────────────
 
+class ScanError(RuntimeError):
+    """The scan saw too little data to mean anything. Nothing is stored; the last good list stays."""
+
+
+def _fail(message: str) -> None:
+    text = render(message, "tr")            # the page keeps the deferred text; log, job table and CLI get finished text
+    log.error("ideas scan rejected: %s", text)
+    db.set_cursor(CURSOR_PROBLEM, json.dumps({"at": utcnow_iso(), "message": message}, ensure_ascii=False))
+    raise ScanError(text)
+
+
+def _last_good_run():
+    """Newest stored run with a plausible universe (runs of 0 companies were stored before this check existed)."""
+    return db.query_one("SELECT * FROM idea_runs WHERE COALESCE(json_extract(body, '$.universe'), 0) >= ? ORDER BY id DESC LIMIT 1", (MIN_UNIVERSE,))
+
+
+def problem() -> dict | None:
+    """{at, message} when the shown list is not from a clean latest scan, else None."""
+    r = db.loads(db.get_cursor(CURSOR_PROBLEM))
+    if r:
+        return r
+    good, last = _last_good_run(), db.query_one("SELECT * FROM idea_runs ORDER BY id DESC LIMIT 1")
+    if last and (not good or good["id"] != last["id"]):
+        return {"at": last["created_at"], "message": _tr("tarama yalnız {0} şirket gördü", json.loads(last["body"]).get("universe") or 0) + "."}
+    return None
+
+
 def _fmt_q(label: str) -> str:
     return _tr("{0}Ç {1}", label[7], label[2:6])
 
 
 def run(per_screen: int = 12, enrich: bool = True, refresh: bool = True, progress=None) -> dict:
-    """Screen every filer, price the candidates, enrich the best per screen from Yahoo, store the run."""
+    """Screen every filer, price the candidates, enrich the best per screen from Yahoo, store the run.
+    Raises ScanError (and stores no run) when too few companies or prices came through."""
     from . import config, prices
-    if refresh:
-        frames.refresh()
+    sec = frames.refresh() if refresh else {}
+    why = _tr(" SEC'ten {0} veri dosyası çekilemedi ({1}).", sec["failed"], sec["error"]) if sec.get("failed") else ""
     p = frames.load_panel()
     if p is None:
-        return {"error": _tr("SEC verisi yok")}
+        _fail(_tr("SEC verisi yok") + "." + why)
     derived = getattr(p, "derived", None)
     aj = as_of_index(p, date.today(), derived, live=True)
+    n_uni, good = int((aj >= 0).sum()), _last_good_run()
+    need = max(MIN_UNIVERSE, int(MIN_SHARE * json.loads(good["body"])["universe"]) if good else 0)
+    if n_uni < need:
+        _fail(_tr("tarama yalnız {0} şirket gördü, en az {1} bekleniyordu.", n_uni, need) + why)
     m = metrics(p, aj)
     masks = rules(m)
     cand = sorted({int(i) for mk in masks.values() for i in np.flatnonzero(mk)})
@@ -261,12 +296,14 @@ def run(per_screen: int = 12, enrich: bool = True, refresh: bool = True, progres
     prices.refresh(tickers, start=date.fromisoformat(start))
     spy = prices.series(config.CALENDAR_SYMBOL)
     rows: list[dict] = []
+    n_priced = 0
     for i in cand:
         sym, name = syms[i]
         if not sym:
             continue
         bars = [b for b in prices.bars(sym, start) if b["close"] is not None]
         px = _px_facts(sym, bars, spy)
+        n_priced += px is not None
         if px is None or px.close < 3 or (px.dvol or 0) < 2e6:
             continue
         shares = m["shares"][i]
@@ -286,6 +323,8 @@ def run(per_screen: int = 12, enrich: bool = True, refresh: bool = True, progres
                  "cash": _f(m["cash"][i])}
             r["score"] = _score(r)
             rows.append(r)
+    if not tickers or n_priced < MIN_SHARE * len(tickers):
+        _fail(_tr("{0} adayın yalnız {1} tanesinin fiyatı alınabildi.", len(tickers), n_priced) + why)
     out: dict[str, list[dict]] = {}
     for code in SCREENS:
         rs = sorted([r for r in rows if r["screen"] == code], key=lambda r: -r["score"])
@@ -306,9 +345,11 @@ def run(per_screen: int = 12, enrich: bool = True, refresh: bool = True, progres
             top = sorted(rs[:per_screen], key=lambda r: -(r["score"] + _analyst_bonus(r)))
             rs[:per_screen] = top
     counts = {code: len(rs) for code, rs in out.items()}
-    run_row = {"created_at": utcnow_iso(), "day": date.today().isoformat(), "universe": int((aj >= 0).sum()),
+    run_row = {"created_at": utcnow_iso(), "day": date.today().isoformat(), "universe": n_uni,
                "candidates": len(cand), "counts": counts, "spy": spy.last()[1] if spy else None}
     _store(run_row, out, per_screen)
+    db.set_cursor(CURSOR_PROBLEM, json.dumps({"at": run_row["created_at"], "message": _tr("liste kısmen eski SEC verisiyle kuruldu.") + why},
+                                             ensure_ascii=False) if why else "")
     return {**run_row, "lists": out}
 
 
@@ -369,7 +410,8 @@ def _store(run_row: dict, lists: dict, per_screen: int) -> None:
 
 
 def latest() -> dict | None:
-    r = db.query_one("SELECT * FROM idea_runs ORDER BY id DESC LIMIT 1")
+    """The last good list; `problem()` says whether a later scan failed."""
+    r = _last_good_run()
     if not r:
         return None
     run_row = json.loads(r["body"])

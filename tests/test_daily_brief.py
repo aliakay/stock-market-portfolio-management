@@ -94,3 +94,15 @@ def test_archive_page_and_download(book):
     d = c.get("/gunluk-rapor/indir")
     assert "attachment" in d.headers["content-disposition"] and "<style>" in d.text and "/static/" not in d.text and "\x02" not in d.text
     assert c.get("/gunluk-rapor?day=2020-01-01").status_code == 404 and c.get("/gunluk-rapor?day=x").status_code == 404
+
+
+def test_snapshot_shares_one_connection_and_still_sees_new_writes(book, monkeypatch):
+    opened, real = [], db.connect
+    monkeypatch.setattr(db, "connect", lambda: opened.append(1) or real())
+    context.snapshot()
+    assert len(opened) < 10
+    with db.shared():
+        with db.tx() as c:
+            c.execute("INSERT INTO cursors VALUES ('x','1')")
+        assert db.get_cursor("x") == "1"
+    assert db._shared.get() is None

@@ -42,8 +42,17 @@ def keywords(ticker) -> list[str]:
     return kws
 
 
+def share_class(sym: str) -> tuple[str, str] | None:
+    """("BRK", "B") for a US share-class ticker in Yahoo / SEC spelling (BRK-B), else None (BTC-USD, NVDA)."""
+    m = re.fullmatch(r"([A-Z]{1,5})-([A-C])", sym)
+    return (m[1], m[2]) if m else None
+
+
 def mentions(ticker, text: str) -> bool:
     sym = ticker["symbol"]
+    cls = share_class(sym)
+    if cls and re.search(rf"(?<![A-Za-z]){cls[0]}[-./ ]{cls[1]}(?![A-Za-z])", text):
+        return True
     if len(sym) >= 3 and re.search(rf"(?<![A-Za-z]){re.escape(sym)}(?![A-Za-z])", text):
         return True
     if re.search(rf"(\$|\(|:\s?){re.escape(sym)}\b", text):
@@ -106,14 +115,15 @@ def _items_google(ticker) -> list[dict]:
     return out
 
 
-def _items_finnhub(sym: str) -> list[dict]:
+def _items_finnhub(sym: str, days: int = 3) -> list[dict]:
     key = config.secret("FINNHUB_API_KEY")
     if not key:
         return []
     today = utcnow().date()
+    sym = ".".join(share_class(sym) or (sym,))      # Finnhub writes BRK.B and answers BRK-B with an empty list
     r = httpx.get(
         "https://finnhub.io/api/v1/company-news",
-        params={"symbol": sym, "from": str(today - timedelta(days=3)), "to": str(today), "token": key},
+        params={"symbol": sym, "from": str(today - timedelta(days=days)), "to": str(today), "token": key},
         timeout=20,
     )
     r.raise_for_status()

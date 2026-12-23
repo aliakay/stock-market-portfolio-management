@@ -84,15 +84,19 @@ class Inputs(dict):
         return sd.stamp(self.get(name), label)
 
 
-def fetch(symbol: str, with_options: bool = True) -> Inputs:
+def fetch(symbol: str, with_options: bool = True, fmp_only: set[str] | None = None) -> Inputs:
+    """All raw inputs of one symbol. `fmp_only` limits the FMP calls (small daily quota) to the named inputs."""
     symbol = symbol.upper()
+    want = lambda name: fmp_only is None or name in fmp_only  # noqa: E731
     out = Inputs()
     jobs = {}
     with ThreadPoolExecutor(max_workers=8) as ex:
         for name, (path, ttl, kw) in FMP_CALLS.items():
-            jobs[name] = ex.submit(sd.fmp_one, path, ttl, symbol=symbol, **kw)
+            if want(name):
+                jobs[name] = ex.submit(sd.fmp_one, path, ttl, symbol=symbol, **kw)
         for name, (path, ttl, kw) in FMP_LISTS.items():
-            jobs[name] = ex.submit(sd.fmp, path, ttl, symbol=symbol, **kw)
+            if want(name):
+                jobs[name] = ex.submit(sd.fmp, path, ttl, symbol=symbol, **kw)
         for k in YAHOO_KINDS:
             jobs["y_" + k] = ex.submit(sd.yahoo, k, symbol)
         jobs["tech"] = ex.submit(technicals.snapshot, symbol)
