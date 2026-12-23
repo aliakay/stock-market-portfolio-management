@@ -579,6 +579,86 @@ CREATE TABLE IF NOT EXISTS ideas (
 );
 CREATE INDEX IF NOT EXISTS ix_ideas_run ON ideas(run_id, screen, rank);
 CREATE INDEX IF NOT EXISTS ix_ideas_sym ON ideas(symbol, screen, day);
+
+-- one row per condition that crossed a threshold (signals.py)
+CREATE TABLE IF NOT EXISTS signals (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind        TEXT NOT NULL,             -- deep_report | protect | exits | macro | fairvalue
+    symbol      TEXT NOT NULL DEFAULT '',  -- '' = portfolio / market wide (NULLs would never collide in UNIQUE)
+    key         TEXT NOT NULL,
+    severity    INTEGER NOT NULL,          -- 0..4
+    state       TEXT NOT NULL,             -- new | changed | ongoing | resolved
+    headline    TEXT NOT NULL,
+    value       REAL,
+    prev_value  REAL,
+    threshold   REAL,
+    crossed     TEXT,                      -- which threshold, e.g. 'fragility>=70'
+    payload     TEXT,                      -- JSON
+    as_of       TEXT,                      -- day of the data
+    first_seen  TEXT NOT NULL,
+    last_seen   TEXT NOT NULL,
+    changed_at  TEXT NOT NULL,             -- moves on new / changed / resolved only
+    UNIQUE(kind, symbol, key)
+);
+CREATE INDEX IF NOT EXISTS ix_signals_changed ON signals(changed_at DESC);
+
+CREATE TABLE IF NOT EXISTS deep_reports (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    symbol     TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    as_of      TEXT NOT NULL,              -- close the report is based on
+    quarter    TEXT,                       -- newest reported quarter in it
+    model      TEXT,
+    status     TEXT NOT NULL,              -- ok | incomplete | model_unavailable | no_model
+    body       TEXT NOT NULL               -- JSON
+);
+CREATE INDEX IF NOT EXISTS ix_deep_reports_sym ON deep_reports(symbol, id DESC);
+
+CREATE TABLE IF NOT EXISTS protect_history (
+    day         TEXT PRIMARY KEY,
+    market_risk REAL,
+    fragility   REAL,
+    beta_qqq    REAL,
+    created_at  TEXT NOT NULL,
+    body        TEXT NOT NULL              -- JSON
+);
+
+-- last scorecard valuation of each week (fairvalue_board.py)
+CREATE TABLE IF NOT EXISTS fair_value_weekly (
+    symbol      TEXT NOT NULL,
+    week        TEXT NOT NULL,             -- Monday
+    day         TEXT NOT NULL,             -- price day of the card
+    price       REAL NOT NULL,
+    fair        REAL NOT NULL,
+    upside      REAL NOT NULL,             -- %
+    trend       REAL NOT NULL,             -- 0-100
+    confidence  TEXT,
+    quadrant    TEXT NOT NULL,             -- ucuz_guclu | pahali_guclu | ucuz_kirik | pahali_kirik
+    created_at  TEXT NOT NULL,
+    PRIMARY KEY (symbol, week)
+);
+
+-- exit plan label per position and day (exits.py)
+CREATE TABLE IF NOT EXISTS label_history (
+    symbol      TEXT NOT NULL,
+    day         TEXT NOT NULL,
+    label       TEXT NOT NULL,             -- tut | stop_siki | hasar
+    close       REAL NOT NULL,
+    watch_level REAL,
+    break_level REAL,
+    exit_price  REAL,
+    body        TEXT NOT NULL,             -- JSON
+    PRIMARY KEY (symbol, day)
+);
+
+-- FRED / Yahoo / Atlanta Fed series behind the macro panels (raw values as published)
+CREATE TABLE IF NOT EXISTS macro_series (
+    series     TEXT NOT NULL,
+    day        TEXT NOT NULL,
+    value      REAL NOT NULL,
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY (series, day)
+);
 """
 
 
