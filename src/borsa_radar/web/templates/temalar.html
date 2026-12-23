@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Temalar · Borsa Radar') }}{% endblock %}
+{% set qc = {'Lider':'pos','Zayıflayan':'warn','Gecikmeli':'neg','Toparlanan':'acc'} %}
+{% macro quad(q, p) %}{% if q %}<span class="band {{ qc[q] }}">{{ q|tr }}</span>{% if p and p != q %}<div class="xs muted">{{ _('önce {0}', p) }}</div>{% endif %}{% else %}—{% endif %}{% endmacro %}
+{% block content %}
+<div class="pf-head"><div><h1 style="margin-bottom:2px">{{ _('Temalar') }}</h1>{% if head %}<p class="lede">{{ head }}</p>{% endif %}</div></div>
+{% if not r %}<div class="empty">{{ _('Temalar henüz hesaplanmadı; her gece hesaplanır.') }}</div>{% else %}
+<div class="stamp">T = <b>{{ r.as_of }}</b> · {{ r.source }}</div>
+<section class="panel hsec"><div class="sec-head"><h2>{{ _('Portföyün tema dağılımı') }}</h2></div>
+  {% for e in r.portfolio.themes %}<div class="mrow"><span>{{ e.name }} <span class="muted small">{{ e.symbols|join(', ') }}</span></span><b>{{ pc(e.weight_pct, 1) }}</b></div><div class="prob-track"><div class="prob-fill" style="width:{{ [e.weight_pct, 100]|min }}%"></div></div>{% else %}<p class="muted">—</p>{% endfor %}
+  {% if r.portfolio.without_theme %}<p class="small muted">{{ _('teması olmayan pozisyonlar: {0}', r.portfolio.without_theme|join(', ')) }}</p>{% endif %}</section>
+<section class="panel hsec"><div class="sec-head"><h2>{{ _('26 tema') }}</h2><span class="stamp">{{ _('son 1 ayda S&P 500\'e göre sıralı') }}</span></div><div class="table-scroll"><table class="compact"><tr><th>#</th><th>{{ _('Tema') }}</th><th class="num">{{ _('1G') }}</th><th class="num">{{ _('1H') }}</th><th class="num">{{ _('1A') }}</th><th class="num">YTD</th><th class="num">{{ _('200G üstü') }}</th><th>{{ _('Kadran') }}</th></tr>
+  {% for t in r.themes %}<tr><td class="muted">{{ t.no }}</td><td>{{ t.name }}</td>{% for h in ('1d', '1w', '1m', 'ytd') %}<td class="num {{ t.returns[h]|sgn }}">{{ tp(t.returns[h], 1) }}</td>{% endfor %}<td class="num">{{ pc(t.above_200d_pct, 0) }}</td><td>{{ quad(t.quadrant, t.prev_quadrant) }}</td></tr>{% endfor %}</table></div></section>
+{% if g and g['items'] %}<section class="panel hsec"><div class="sec-head"><h2>{{ _('Kadran haritası') }}</h2><span class="stamp">{{ _('sayılar tablodaki sıra') }}</span></div>
+  <svg viewBox="0 0 {{ g.w }} {{ g.h }}" class="rrg fvmap" role="img" aria-label="{{ _('Tema kadran haritası') }}">
+    <rect x="{{ g.cx }}" y="{{ g.pad }}" width="{{ g.w - g.pad - g.cx }}" height="{{ g.cy - g.pad }}" class="q-lider"/><rect x="{{ g.cx }}" y="{{ g.cy }}" width="{{ g.w - g.pad - g.cx }}" height="{{ g.h - g.pad - g.cy }}" class="q-zayif"/>
+    <rect x="{{ g.pad }}" y="{{ g.cy }}" width="{{ g.cx - g.pad }}" height="{{ g.h - g.pad - g.cy }}" class="q-gec"/><rect x="{{ g.pad }}" y="{{ g.pad }}" width="{{ g.cx - g.pad }}" height="{{ g.cy - g.pad }}" class="q-top"/>
+    <text x="{{ g.w - g.pad - 4 }}" y="{{ g.pad + 14 }}" text-anchor="end" class="ql">{{ _('Lider') }}</text><text x="{{ g.w - g.pad - 4 }}" y="{{ g.h - g.pad - 6 }}" text-anchor="end" class="ql">{{ _('Zayıflayan') }}</text>
+    <text x="{{ g.pad + 4 }}" y="{{ g.h - g.pad - 6 }}" class="ql">{{ _('Gecikmeli') }}</text><text x="{{ g.pad + 4 }}" y="{{ g.pad + 14 }}" class="ql">{{ _('Toparlanan') }}</text>
+    {% for i in g['items'] %}<circle cx="{{ i.x }}" cy="{{ i.y }}" r="4.5" class="dot-{{ i.quad|lower|replace('ı','i') }}"/><text x="{{ i.x + 6 }}" y="{{ i.y - 4 }}" class="lab">{{ i.symbol }}</text>{% endfor %}</svg></section>{% endif %}
+{% if r.missing %}<p class="small muted">{{ _('Eksik') }}: {% for m in r.missing %}{{ m }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+<p class="small muted">{{ r.note }}</p>{% endif %}
+{% if a %}<section class="panel hsec" id="zincir"><div class="sec-head"><h2>{{ _('Yapay zekâ zinciri') }}</h2><span class="stamp">T = <b>{{ a.as_of }}</b> · {{ _('portföyün {0} kadarı zincirde', pc(a.portfolio_pct, 0)) }}</span></div>
+  <div class="table-scroll"><table class="compact"><tr><th>{{ _('Halka') }}</th><th class="num">{{ _('Skor') }}</th><th class="num">{{ _('1A') }}</th><th class="num">{{ _('1Y') }}</th><th class="num">{{ _('Analist (30 gün)') }}</th><th>{{ _('Kadran') }}</th><th>{{ _('Portföyde') }}</th></tr>
+  {% for x in a.links %}<tr><td>{{ x.name }}</td><td class="num"><b>{{ tn(x.score, 0) }}</b></td><td class="num {{ x.ret_1m|sgn }}">{{ tp(x.ret_1m, 1) }}</td><td class="num {{ x.ret_1y|sgn }}">{{ tp(x.ret_1y, 0) }}</td><td class="num">{% if x.ratings.net is none %}—{% else %}<span class="pos">+{{ x.ratings.up }}</span> <span class="neg">−{{ x.ratings.down }}</span>{% endif %}</td><td>{{ quad(x.quadrant, x.prev_quadrant) }}</td><td>{% for s, w in x.held.items() %}<b>{{ s }}</b> {{ pc(w, 1) }} {% endfor %}</td></tr>{% endfor %}</table></div>
+  <p class="small muted">{{ a.note }}</p><p class="xs muted">{{ _('Eksik') }}: {% for m in a.missing %}{{ m }}{% if not loop.last %} · {% endif %}{% endfor %}</p></section>{% endif %}
+{% endblock %}

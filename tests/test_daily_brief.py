@@ -40,7 +40,7 @@ def test_content(book):
     assert day["spx"] == pytest.approx(0.97, abs=0.01) and day["ndx"] == pytest.approx(1.89, abs=0.01)
     assert [(t["day"], t["symbol"], t["note"]) for t in b["trades_today"]] == [(DAYS[-1], "AAA", "ek")]
     assert b["sub_portfolios"][0]["code"] == "P1" and b["signals_unread"]["metrics"]["unread"] == 1 and b["failed"] == {}
-    assert {"protect", "exits", "macro", "fairvalue", "volatility", "cot", "funds"} <= set(b["missing"])      # nothing computed yet: said, not hidden
+    assert {"protect", "exits", "macro", "fairvalue", "volatility", "cot", "funds", "health", "themes", "ai_chain"} <= set(b["missing"])      # nothing computed yet: said, not hidden
     assert "S&P 500" in b["headline"] and signals.read_at() is None                                             # reading the brief does not mark signals as read
 
 
@@ -62,13 +62,14 @@ def test_one_row_per_day_and_changes(book, monkeypatch):
 
 
 def test_virtual_portfolio_changes_no_real_number(book):
-    real = ("portfolio", "sub_portfolios", "trades_today", "risk", "protect", "exits", "funds")
+    real = ("portfolio", "sub_portfolios", "trades_today", "risk", "protect", "exits", "funds", "health", "themes", "decisions")
     before = daily_brief.run()
     portfolios.add("PAPER", "Sanal", "virtual", "USD")
     portfolios.add_entry("PAPER", "deposit", ts=DAYS[-1] + "T15:00:00+00:00", amount=5000, currency="USD")
     portfolios.add_entry("PAPER", "buy", ts=DAYS[-1] + "T17:00:00+00:00", symbol="AAA", qty=2, price=120, fee=0, currency="USD", price_source="t", reason="t", sources=["t"], horizon="t", invalidation="t", confidence="low")
     after = daily_brief.run()
     assert [before[k] for k in real] == [after[k] for k in real]
+    assert before["news_digest"]["metrics"] == after["news_digest"]["metrics"]
     assert after["separate_portfolios_virtual"][0]["code"] == "PAPER"
 
 

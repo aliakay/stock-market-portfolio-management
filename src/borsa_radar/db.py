@@ -640,7 +640,7 @@ CREATE TABLE IF NOT EXISTS research_events (
 -- one row per condition that crossed a threshold (signals.py)
 CREATE TABLE IF NOT EXISTS signals (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    kind        TEXT NOT NULL,             -- deep_report | protect | exits | macro | fairvalue | volatility | cot | funds
+    kind        TEXT NOT NULL,             -- deep_report | protect | exits | macro | fairvalue | volatility | cot | funds | news_digest | decisions | themes | ai_chain | health
     symbol      TEXT NOT NULL DEFAULT '',  -- '' = portfolio / market wide (NULLs would never collide in UNIQUE)
     key         TEXT NOT NULL,
     severity    INTEGER NOT NULL,          -- 0..4
@@ -785,6 +785,39 @@ CREATE TABLE IF NOT EXISTS cusip_map (
     day    TEXT NOT NULL                  -- settlement day of the row it was read from
 );
 CREATE INDEX IF NOT EXISTS ix_cusip_symbol ON cusip_map(symbol);
+
+-- nightly results of the theme baskets and the AI chain
+CREATE TABLE IF NOT EXISTS theme_runs (
+    kind TEXT NOT NULL,                   -- themes | ai_chain
+    day  TEXT NOT NULL,                   -- price day
+    body TEXT NOT NULL,                   -- JSON
+    PRIMARY KEY (kind, day)
+);
+
+-- decision journal (decisions.py); the 30-day verdict is computed from prices, never stored
+CREATE TABLE IF NOT EXISTS decisions (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    day        TEXT NOT NULL,             -- New York day of the decision
+    symbol     TEXT NOT NULL,
+    action     TEXT NOT NULL,             -- aldım | sattım | izliyorum
+    reason     TEXT NOT NULL,
+    price_at   REAL,                      -- as quoted that day (before later splits); NULL = no price known
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_decisions_sym ON decisions(symbol, day);
+
+CREATE TABLE IF NOT EXISTS health_history (
+    day        TEXT PRIMARY KEY,          -- price day
+    score      REAL,
+    created_at TEXT NOT NULL,
+    body       TEXT NOT NULL              -- JSON
+);
+
+CREATE TABLE IF NOT EXISTS leap_runs (
+    symbol     TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL,
+    body       TEXT NOT NULL              -- JSON
+);
 """
 
 

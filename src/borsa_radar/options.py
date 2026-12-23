@@ -7,11 +7,16 @@ dealers short) — the usual simplification behind public "GEX" charts.
 
 from __future__ import annotations
 
+import json
+import logging
 import math
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from . import config, db, stockdata
-from .i18n import _tr
+from .i18n import N_, _tr
+from .util import tr_n, utcnow_iso
+
+log = logging.getLogger(__name__)
 
 R = 0.04  # risk-free used in Black-Scholes gamma
 
@@ -197,3 +202,130 @@ def score(o: dict | None, hv20: float | None) -> tuple[float | None, list[str]]:
             pts -= 5
             why.append(_tr("IV/HV {0:.1f} (korku primi)", prem).replace(".", ","))
     return round(max(0, min(100, pts)), 1), why
+
+
+# ── LEAP filter: calls that expire in a year or more ──────
+# An educational list, not a recommendation. Delta is Black-Scholes with Yahoo's delayed IV and no dividends, so it is approximate.
+
+LEAP_SOURCE = N_("Yahoo opsiyon zinciri (gecikmeli), delta: Black-Scholes")
+LEAP_DAYS = 365
+LEAP_DELTA = (0.6, 0.8)
+LEAP_OI, LEAP_SPREAD_PCT, LEAP_IV_PCTL = 50, 10.0, 70.0
+LEAP_MIN_IV_DAYS = 20
+LEAP_ROWS = 12
+
+
+def bs_delta(s: float, k: float, t: float, iv: float) -> float | None:
+    """Delta of a European call."""
+    if not iv or min(s, k, t, iv) <= 0:
+        return None
+    d1 = (math.log(s / k) + (R + iv * iv / 2) * t) / (iv * math.sqrt(t))
+    return 0.5 * (1 + math.erf(d1 / math.sqrt(2)))
+
+
+def leap_chain(symbol: str, ttl_hours: float = 12) -> stockdata.Fetched:
+    """Calls of every expiry at least LEAP_DAYS away, with the price of the moment."""
+    symbol = symbol.upper()
+
+    def fn():
+        import yfinance as yf
+        clean = stockdata._clean
+        with stockdata._yf_lock:
+            t = yf.Ticker(symbol)
+            today = datetime.now(config.NY_TZ).date()
+            exps = [e for e in t.options or [] if (datetime.fromisoformat(e).date() - today).days >= LEAP_DAYS]
+            out = {"spot": clean(t.fast_info.last_price), "expiries": []}
+            for e in exps:
+                df = t.option_chain(e).calls
+                out["expiries"].append({"expiry": e, "calls": [{"contract": r.get("contractSymbol"), "strike": clean(r["strike"]), "bid": clean(r.get("bid")), "ask": clean(r.get("ask")), "last": clean(r.get("lastPrice")),
+                                                                "oi": clean(r.get("openInterest")) or 0, "iv": clean(r.get("impliedVolatility"))} for _, r in df.iterrows()]})
+        return out
+    return stockdata._cached(f"yahoo:leaps:{symbol}", _tr("Yahoo opsiyon zinciri"), timedelta(hours=ttl_hours), fn)
+
+
+def iv_percentile(symbol: str) -> dict:
+    """Share of the stored days (at most a year) with a lower at-the-money IV than the newest one."""
+    h = [r["atm_iv"] for r in db.query("SELECT atm_iv FROM iv_history WHERE symbol = ? ORDER BY day DESC LIMIT 252", (symbol.upper(),))]
+    return {"value": round(sum(x < h[0] for x in h[1:]) / (len(h) - 1) * 100, 1) if len(h) >= LEAP_MIN_IV_DAYS else None, "days": len(h)}
+
+
+def leap_filter(chain: dict, now_iv_pctl: float | None, *, delta=LEAP_DELTA, min_oi: int = LEAP_OI, max_spread: float = LEAP_SPREAD_PCT, max_iv_pctl: float = LEAP_IV_PCTL) -> dict:
+    """Rows passing every filter, and how many each filter dropped (in this order). A contract without a two-sided quote has no
+    spread and is dropped, never guessed from its last trade."""
+    spot, rows = chain["spot"], []
+    dropped = {"no_quote": 0, "delta": 0, "open_interest": 0, "spread": 0, "iv_percentile": 0}
+    for e in chain["expiries"]:
+        t = _years(e["expiry"])
+        for c in e["calls"]:
+            if not (c["bid"] and c["ask"] and c["strike"] and c["ask"] >= c["bid"] > 0 and c["iv"] and 0.01 <= c["iv"] <= 5):
+                dropped["no_quote"] += 1
+                continue
+            d, mid = bs_delta(spot, c["strike"], t, c["iv"]), (c["bid"] + c["ask"]) / 2
+            spread = (c["ask"] - c["bid"]) / mid * 100
+            if d is None or not delta[0] <= d <= delta[1]:
+                dropped["delta"] += 1
+            elif c["oi"] < min_oi:
+                dropped["open_interest"] += 1
+            elif spread > max_spread:
+                dropped["spread"] += 1
+            elif now_iv_pctl is not None and now_iv_pctl > max_iv_pctl:
+                dropped["iv_percentile"] += 1
+            else:
+                be = c["strike"] + c["ask"]
+                rows.append({"contract": c["contract"], "expiry": e["expiry"], "days": round(t * 365), "strike": c["strike"], "bid": c["bid"], "ask": c["ask"], "mid": round(mid, 2), "spread_pct": round(spread, 1),
+                             "delta": round(d, 2), "oi": int(c["oi"]), "iv_pct": round(c["iv"] * 100, 1), "cost_usd": round(c["ask"] * 100), "breakeven": round(be, 2), "breakeven_pct": round((be / spot - 1) * 100, 1),
+                             "time_value_pct": round((c["ask"] - max(0.0, spot - c["strike"])) / spot * 100, 1)})
+    rows.sort(key=lambda r: (r["expiry"], r["spread_pct"]))
+    return {"rows": rows, "dropped": dropped}
+
+
+def leaps(symbol: str, **filters) -> dict:
+    sym, f = symbol.upper(), leap_chain(symbol)
+    base = {"symbol": sym, "as_of": f.fetched_at, "source": _tr(LEAP_SOURCE), "stale": f.stale, "filters": {"min_days": LEAP_DAYS, "delta": list(filters.get("delta", LEAP_DELTA)), "min_open_interest": filters.get("min_oi", LEAP_OI),
+            "max_spread_pct": filters.get("max_spread", LEAP_SPREAD_PCT), "max_iv_percentile": filters.get("max_iv_pctl", LEAP_IV_PCTL)}, "spot": None, "iv_percentile": None, "rows": [], "dropped": {}, "missing": [],
+            "note": _tr("Eğitim amaçlı liste; öneri değildir. Uzun vadeli call primin tamamını kaybettirebilir.")}
+    if not f or not f.data.get("spot"):
+        return base | {"missing": [_tr("{0}: opsiyon zinciri alınamadı", sym)]}
+    if not f.data["expiries"]:
+        return base | {"spot": f.data["spot"], "missing": [_tr("{0}: 12 aydan uzun vadeli opsiyon yok", sym)]}
+    iv = iv_percentile(sym)
+    r = base | {"spot": round(f.data["spot"], 2), "iv_percentile": iv} | leap_filter(f.data, iv["value"], **filters)
+    if iv["value"] is None:
+        r["missing"].append(_tr("{0}: IV yüzdeliği için {1} gün kayıt var, en az {2} gerekir; bu filtre uygulanmadı", sym, iv["days"], LEAP_MIN_IV_DAYS))
+    if f.stale:
+        r["missing"].append(_tr("{0}: opsiyon fiyatları eski", sym))
+    return r
+
+
+def leaps_run() -> list[dict]:
+    """Nightly for the held stocks."""
+    from .collectors.f13 import held
+    out, syms = [], held()
+    for s in syms:
+        try:
+            r = leaps(s)
+        except Exception as exc:  # noqa: BLE001 - one symbol must not stop the others
+            log.warning("leaps %s: %s", s, exc)
+            continue
+        db.execute("INSERT INTO leap_runs(symbol, created_at, body) VALUES (?,?,?) ON CONFLICT(symbol) DO UPDATE SET created_at = excluded.created_at, body = excluded.body", (s, utcnow_iso(), json.dumps(r, ensure_ascii=False, default=str)))
+        out.append(r)
+    db.execute(f"DELETE FROM leap_runs WHERE symbol NOT IN ({','.join('?' * len(syms))})", syms)
+    return out
+
+
+def leaps_stored(symbol: str | None = None) -> list[dict]:
+    w, p = ("WHERE symbol = ?", [symbol.upper()]) if symbol else ("", [])
+    return [json.loads(r["body"]) for r in db.query(f"SELECT body FROM leap_runs {w} ORDER BY symbol", p)]
+
+
+def leaps_block() -> dict:
+    from . import signals
+    rows, nxt = leaps_stored(), signals.next_run((1, 2, 3, 4, 5), 4, 40)
+    if not rows:
+        return signals.empty_block(_tr(LEAP_SOURCE), "leap --json", nxt)
+    keep = ("contract", "expiry", "strike", "delta", "ask", "spread_pct", "oi", "iv_pct", "breakeven_pct")
+    n = sum(len(r["rows"]) for r in rows)
+    return signals.block(as_of=min((r["as_of"] for r in rows if r["as_of"]), default=None), source=_tr(LEAP_SOURCE), severity=0,
+                         headline=_tr("LEAP filtresi: {0} hissede {1} sözleşme bütün ölçütleri geçti.", sum(bool(r["rows"]) for r in rows), tr_n(n, 0)),
+                         metrics=[{"symbol": r["symbol"], "spot": r["spot"], "iv_percentile": r["iv_percentile"], "n": len(r["rows"]), "rows": [{k: x[k] for k in keep} for x in r["rows"][:3]]} for r in rows],
+                         next_check=nxt, missing=[m for r in rows for m in r["missing"]], note=rows[0]["note"])

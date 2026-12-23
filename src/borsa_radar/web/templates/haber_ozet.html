@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Haber derlemesi · Borsa Radar') }}{% endblock %}
+{% set lt = {'bullish': _('olumlu'), 'karisik': _('karışık'), 'bearish': _('olumsuz')} %}
+{% block content %}
+<div class="pf-head"><div><h1 style="margin-bottom:2px">{{ _('Haber derlemesi') }}</h1><p class="lede">{{ head }}</p></div></div>
+<section class="panel hsec"><div class="sec-head"><h2>{{ _('Öne çıkan 3 gelişme') }}</h2></div>{% for x in r.top %}<div class="brow">{{ x.direction|dir_icon }} <b>{{ x.symbols|join(', ') }}</b> <a href="/e/{{ x.event_id }}">{{ x.title }}</a> <span class="xs muted">{{ x['at'] }}{% if x.articles > 1 %} · {{ _('{0} haber', x.articles) }}{% endif %}</span>{% if x.summary %}<div class="small muted">{{ x.summary }}</div>{% endif %}</div>{% else %}<p class="muted">—</p>{% endfor %}</section>
+<section class="panel hsec"><div class="sec-head"><h2>{{ _('Pozisyon başına') }}</h2><span class="stamp">{{ _('aynı olayın haberleri bir kez sayılır') }}</span></div><div class="table-scroll"><table class="compact"><tr><th>{{ _('Hisse') }}</th>{% for t in lt.values() %}<th class="num">{{ t }}</th>{% endfor %}<th class="num">{{ _('önemli olumsuz') }}</th></tr>
+  {% for s, c in r.by_symbol.items() %}<tr><td><a href="/h/{{ s }}"><b>{{ s }}</b></a></td><td class="num">{{ c.bullish }}</td><td class="num">{{ c.karisik }}</td><td class="num">{{ c.bearish }}</td><td class="num{{ ' neg' if c.important_bearish >= 3 }}">{{ c.important_bearish }}</td></tr>{% endfor %}</table></div></section>
+<section class="panel hsec"><div class="sec-head"><h2>{{ _('Etiketler ne kadar isabetli') }}</h2><span class="stamp">{{ cal.source }}</span></div><div class="table-scroll"><table class="compact"><tr><th>{{ _('Etiket') }}</th><th class="num">{{ _('İsabet') }}</th><th class="num">{{ _('%95 aralık') }}</th><th class="num">{{ _('Taban oran') }}</th><th class="num">n</th><th>{{ _('Sonuç') }}</th></tr>
+  {% for k, v in cal.labels.items() %}<tr><td>{{ lt[k] }}</td><td class="num">{{ pc(v.hit_pct, 0) }}</td><td class="num">{% if v.ci95 %}{{ tn(v.ci95[0], 0) }}-{{ tn(v.ci95[1], 0) }}{% else %}—{% endif %}</td><td class="num">{{ pc(v.base_rate_pct, 0) }}</td><td class="num">{{ v.n }}</td><td>{{ verdicts[v.verdict] }}</td></tr>{% endfor %}</table></div><p class="small muted">{{ cal.note }}</p></section>
+{% if r.missing %}<p class="small muted">{{ _('Eksik') }}: {% for m in r.missing %}{{ m }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+{% endblock %}

@@ -22,6 +22,9 @@ It runs on your own machine. Your trades, keys and database never leave it. The 
 | **Protection, exits, macro, fair value** | Hedge cost with QQQ/SPY options (`protect`, `/portfolio/koruma`), rule-based exit levels per position (`exits`), 8 macro panels with surprises and scenarios (`macro`, `/macro`), valuation and trend quadrants week by week (`fairvalue`, `/portfolio/adil-deger`); all with `--json` |
 | **Daily brief** | Every block of the morning in one JSON, stored per day: portfolio against S&P 500 and Nasdaq 100, trades, regime, signals, news, setups, calendar (`borsa-radar brief --json [--date 2026-12-20]`, archive and HTML download on `/gunluk-rapor`) |
 | **Volatility, COT, 13F** | VIX term structure, VVIX and index IV Rank (`vol`), CFTC positions of large speculators with a 3-year COT Index (`cot`), quarterly moves of 30 large funds in your stocks (`funds [SYM]`, first run with `--fetch`); all with `--json` |
+| **Themes, AI chain** | 26 hand-kept baskets with returns, share above the 200-day average, quadrant and your exposure (`themes`), eight links of the AI supply chain with a score (`ai-chain`), both on `/piyasa/temalar`; edit `src/borsa_radar/themes.yaml` |
+| **Health, journal, news record** | Portfolio health 0-100 with history (`health`, `/portfolio/saglik`), a decision journal judged after 30 trading days (`karar-gunluk add NVDA aldım "why"`, `/tez/gunluk`), the day's position news and how often its labels were right against the base rate (`haber-ozet`, `/akis/haber`) |
+| **LEAP filter** | Calls 12+ months out by delta, open interest, spread and IV percentile; educational (`leap [SYM]`, `/setups/leap`) |
 | **Ask YouTube** | Full-text search over the followed channels: quotes checked word for word, or a clearly labelled inference (`borsa-radar yt ask "question" [--channel NAME] [--mode cikarim] --json`, `yt mentions NVDA`, `/akis/youtube`) |
 | **Stock screener** | ~4,000 US stocks, 30+ fields incl. beta and correlation with *your* portfolio, presets, saved screens, CSV (`/tarayici`, `borsa-radar tara`) |
 | **Stock hub & scorecard** | Numbers, news, analysts, insiders, options map, fair value (`/h/NVDA`, `/h/NVDA/karne`) |
@@ -106,6 +109,8 @@ uv run borsa-radar portfolio
 ```
 
 Or upload the file on **Portfolio → Trades** (**Portföy → İşlemler** in Turkish, `/portfolio/trades`). Importing the same file again is safe: rows already imported are skipped.
+
+**From a screenshot:** upload a picture of your broker's order list on the same page (or `borsa-radar screenshot orders.png`). Your local Claude CLI reads it, the rows appear in a table to check and correct, and nothing is saved until you confirm. The picture is sent to your Claude account.
 
 ## Separate and virtual portfolios
 

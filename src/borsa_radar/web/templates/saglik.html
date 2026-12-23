@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Portföy sağlığı · Borsa Radar') }}{% endblock %}
+{% block content %}
+<div class="pf-head"><div><h1 style="margin-bottom:2px">{{ _('Portföy sağlığı') }}</h1>{% if head %}<p class="lede">{{ head }}</p>{% endif %}</div><form method="post" action="/portfolio/saglik/yeni"><button>{{ _('Yeniden hesapla') }}</button></form></div>
+{% if not r %}<div class="empty">{{ _('Sağlık skoru henüz hesaplanmadı.') }}</div>{% else %}
+<div class="stamp">T = <b>{{ r.as_of }}</b> · {{ r.source }}</div>
+<div class="tiles hsec"><div class="tile"><div class="lbl">{{ _('Skor') }}</div><div class="val">{{ tn(r.score, 0) }}<span class="small muted">/100</span></div><div class="sub muted">{{ r.band or '—' }}</div></div></div>
+<section class="panel hsec"><div class="sec-head"><h2>{{ _('Puanı ne düşürüyor') }}</h2></div><div class="table-scroll"><table class="compact"><tr><th>{{ _('Bileşen') }}</th><th class="num">{{ _('Değer') }}</th><th class="num">{{ _('Risk puanı') }}</th><th class="num">{{ _('Ağırlık') }}</th></tr>
+  {% for p in r.parts.values() %}<tr><td>{{ p.name }}</td><td class="num">{{ tn(p.value, 1) }}</td><td class="num">{{ tn(p.score, 0) }}</td><td class="num">{{ pc(p.weight * 100, 0) }}</td></tr>{% endfor %}</table></div>
+  {% if r.largest_group %}<p class="small">{{ _('En büyük grup: {0}', r.largest_group) }}</p>{% endif %}{% if r.damaged %}<p class="small">{{ _('Hasar etiketli: {0}', r.damaged|join(', ')) }}</p>{% endif %}
+  {% if r.without_thesis %}<p class="small">{{ _('Tezi yok: {0}', r.without_thesis|join(', ')) }} · <a href="/tez">{{ _('Tez defteri') }}</a></p>{% endif %}</section>
+<section class="panel hsec"><div class="sec-head"><h2>{{ _('Geçmiş') }}</h2>{% if hist %}<span class="stamp">{{ hist[0].day|trdate }} → {{ hist[-1].day|trdate }}</span>{% endif %}</div>
+  {% if hist|length > 1 %}<svg viewBox="-4 -4 608 158" class="rrg" role="img" aria-label="{{ _('Sağlık skoru geçmişi') }}"><line x1="0" y1="75" x2="600" y2="75" class="axis"/><polyline points="{{ pts }}" style="fill:none;stroke:var(--accent);stroke-width:2"/></svg><p class="xs muted">{{ _('0-100 ölçeği; orta çizgi 50') }}</p>{% else %}<p class="muted">{{ _('Grafik ikinci günden sonra oluşur.') }}</p>{% endif %}</section>
+{% if r.missing %}<p class="small muted">{{ _('Eksik') }}: {% for m in r.missing %}{{ m }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}<p class="small muted">{{ r.note }}</p>{% endif %}
+{% endblock %}
