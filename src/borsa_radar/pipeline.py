@@ -172,6 +172,13 @@ def exits_job() -> None:
     exits.run()
 
 
+def macro_dash_job() -> None:
+    from . import macro_dash
+    r = macro_dash.run()
+    if r["fetch_errors"]:
+        log.warning("macro dashboard: %d series not refreshed", len(r["fetch_errors"]))
+
+
 def process() -> None:
     """Analyze → reactions → alerts → research queue → send."""
     analyzer.analyze_pending()
@@ -251,6 +258,9 @@ def build_scheduler() -> BackgroundScheduler:
     s.add_job(_job("ideas", ideas_weekly), "cron", day_of_week="sat", hour=9, minute=30, id="ideas")
     s.add_job(_job("screener", screener_job), "cron", day_of_week="tue-sat", hour=2, minute=40, id="screener")
     s.add_job(_job("exits", exits_job), "cron", day_of_week="tue-sat", hour=1, minute=20, id="exits")
+    # morning: yesterday's closing yields and spreads; afternoon: the 14:30 (Berlin) US releases
+    s.add_job(_job("macro_dash", macro_dash_job), "cron", day_of_week="mon-sat", hour=7, minute=20, id="macro_dash")
+    s.add_job(_job("macro_dash", macro_dash_job), "cron", day_of_week="mon-fri", hour=15, minute=20, id="macro_dash_us")
     s.add_job(_job("protect", protect_job), "cron", day_of_week="tue-sat", hour=2, minute=0, id="protect")
     s.add_job(_job("deep_reports", deep_reports_weekly), "cron", day_of_week="sun", hour=3, minute=0, id="deep_reports")
     s.add_job(_job("deep_watch", deep_reports_nightly), "cron", day_of_week="tue-sat", hour=3, minute=20, id="deep_watch")
