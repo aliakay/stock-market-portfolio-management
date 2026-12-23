@@ -17,10 +17,10 @@ def tmpdb(tmp_path, monkeypatch):
     monkeypatch.setattr(youtube.time, "sleep", lambda s: None)
 
 
-def add(vid="v1", hours=2):
+def add(vid="v1", hours=2, channel=youtube.CHANNELS[0][0]):
     when = util.iso(util.utcnow() - timedelta(hours=hours))
     db.execute("INSERT INTO yt_videos(video_id, channel_id, title, url, published_at, first_seen) VALUES (?,?,?,?,?,?)",
-               (vid, youtube.CHANNELS[0][0], "Başlık", f"https://youtu.be/{vid}", when, util.utcnow_iso()))
+               (vid, channel, "Başlık", f"https://youtu.be/{vid}", when, util.utcnow_iso()))
 
 
 def test_parse_json3():
@@ -208,3 +208,41 @@ def test_detailed_sections_and_redo(tmpdb, monkeypatch):
     assert v["a"]["stocks"][0]["levels"] == "destek 180"
     text = youtube.text_block()
     assert "Makro / Fed" in text and "destek 180" in text
+
+
+NEW_CHANNEL = "UCDXTQ8nWmx_EhZ2v-kp7QxA"      # Ben Felix
+OLD_CHANNELS = ["UCtpBpVlzN4fbgLKc-Zg-_aA", "UCrXj09uA0Nqv65st774NEKw", "UCGBytjbMXiF1nbe6HD7iORQ"]
+
+
+def test_channel_list(tmpdb):
+    ids = [c[0] for c in youtube.CHANNELS]
+    assert len(ids) == len(set(ids)) == 10
+    assert youtube.PRIORITY_CHANNELS == set(OLD_CHANNELS) and youtube.PRIORITY_CHANNELS < set(ids)
+    assert {r["channel_id"] for r in db.query("SELECT channel_id FROM yt_channels WHERE active = 1")} == set(ids)
+
+
+def test_priority_channels_first_then_by_date(tmpdb, monkeypatch):
+    add("new_oldest", hours=40, channel=NEW_CHANNEL)
+    add("new_later", hours=30, channel=NEW_CHANNEL)
+    for i, ch in enumerate(OLD_CHANNELS):
+        add(f"prio{i}", hours=20 - i, channel=ch)
+    monkeypatch.setattr(youtube, "gemini_enabled", lambda: True)
+    monkeypatch.setattr(config, "secret", lambda n: None)
+    calls = []
+
+    def limited(video, held):
+        calls.append(video["video_id"])
+        if len(calls) > 4:
+            raise RuntimeError("Gemini HTTP 429: quota")
+        return {"summary": "ok"}
+    monkeypatch.setattr(youtube, "gemini_summarize", limited)
+    res = youtube.process_pending()
+    assert calls == ["prio0", "prio1", "prio2", "new_oldest", "new_later"]
+    assert res["done"] == 4 and res["retry"] == 1
+    assert db.query_one("SELECT status FROM yt_videos WHERE video_id = 'new_later'")["status"] == "pending"   # sonraki tura kalır
+
+
+def test_prompts_ask_for_turkish_whatever_the_language():
+    video = {"title": "Retirement Planning by Age", "url": "u"}
+    for prompt in (youtube.gemini_prompt(video, set()), youtube.prompt_for(video, "hello", set())):
+        assert "hangi dilde olursa olsun Türkçe" in prompt
