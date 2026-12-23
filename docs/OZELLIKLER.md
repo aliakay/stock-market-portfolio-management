@@ -30,6 +30,12 @@ takip eder; LLM ile analiz edip önemli olanları Telegram'dan bildirir; web ara
 | `breadth.py` | S&P 500 genişliği (Wikipedia bileşen listesi, 7 gün önbellek): %50G/%200G üstü, yükselen−düşen, yeni zirve−dip, A/D çizgisi, McClellan |
 | `regime.py` | Piyasa rejimi (kurallar v1): trend, VIX, genişlik, kredi, katılım, getiri eğrisi, dolar → 0-100 + etiket; İklim (0-10) / Hava (−8..+8); geriye dönük geçmiş ve sicil |
 | `pulse.py` | Piyasa nabzı: endeks kartları (evre, RSI), makro göstergeler, HV/VIX yüzdelikleri, momentum faktör stresi, dağıtım günleri, takvim, opsiyon vadesi |
+| `pulse.py` (vol) | VIX vade yapısı (contango/backwardation), VVIX, VIX sırası ve SPY IV Rank: `borsa-radar vol --json`, context `volatility`, `/piyasa` |
+| `collectors/cot.py` | CFTC COT: 8 kontratta büyük spekülatörlerin net pozisyonu, haftalık değişim, 3 yıllık COT Index: `borsa-radar cot --json`, context `cot`, `/macro` |
+| `collectors/f13.py` + `f13_funds.yaml` | 30 fonun 13F bildirimleri: portföydeki hisselere giriş, çıkış, artış, azalış: `borsa-radar funds [SYM] --json` (ilk kez `--fetch`), context `funds`, hisse merkezinde "Büyük para" |
+| `yt_archive.py` | YouTube arşivinde arama (FTS5) ve kaynaklı cevap: `borsa-radar yt ask "soru" [--channel AD] [--mode gecmis\|cikarim]`, `yt mentions SYM`, `/akis/youtube`. Altyazısı olmayan videolarda özet ve başlıkta arar, bunu söyler |
+| `daily_brief.py` | Günlük rapor: bütün bloklar tek JSON, güne göre arşiv: `borsa-radar brief --json [--date GÜN]`, `/gunluk-rapor` (HTML indirme); her sabah 07:40 |
+| `macro_dash.py`, `fairvalue_board.py` | Makro pano `/macro` (8 panel, dünden ne değişti, senaryolar) ve adil değer panosu `/portfolio/adil-deger` (Değer x Trend, haftalık seyir; doğrulanamayan değer kadrana ve ortalamaya girmez) |
 | `rotation.py` | Sektör/faktör rotasyonu: S&P'ye göre göreli güç, RRG tarzı kadran, haftalık kadran değişimi, 6 oranlı risk modu termometresi, senin hisselerinin sektörü |
 | `market_report.py` | `/piyasa` sayfası için tek T tarihli rapor (5 dk önbellek) ve diğer sayfalardaki rejim rozeti |
 | `risk.py` | Portföy riski `/portfolio/risk`: beta, oynaklık, VaR95, zirveden düşüş, korelasyon kümeleri, sektör yoğunluğu, faktör ve geçmiş kriz stres testleri, rejim tavanı, uyarılar |

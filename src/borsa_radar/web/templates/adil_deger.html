@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Adil değer · Borsa Radar') }}{% endblock %}
+{% set tone = {'ucuz_guclu': 'lider', 'pahali_guclu': 'toparlanan', 'ucuz_kirik': 'zayiflayan', 'pahali_kirik': 'gecikmeli'} %}
+{% block content %}
+<div class="pf-head"><div><h1 style="margin-bottom:2px">{{ _('Adil değer panosu') }}</h1><p class="lede">{{ _('Hisseler iki soruya göre yerleşir: adil değerinin altında mı, trendi güçlü mü?') }}</p></div>
+  <form method="post" action="/portfolio/adil-deger/yeni"><button>{{ _('Yeniden hesapla') }}</button></form></div>
+{% if not r['items'] %}<div class="empty">{{ _('Henüz adil değer kaydı yok; karneler hazır olunca hesaplanır.') }}</div>
+{% if r.missing %}<p class="muted">{{ _('Eksik') }}: {% for m in r.missing %}{{ m }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}{% else %}
+<div class="stamp">T = <b>{{ r.as_of }}</b> · {{ r.source }}</div>
+<section class="panel hsec"><div class="sec-head"><h2>{{ _('Değer x Trend') }}</h2>
+  <span class="stamp">{% if r.average.n %}{{ _('ortalama uzaklık {0} · {1} doğrulanmış hisse', pcs(tp(r.average.upside, 1)), r.average.n) }}{% else %}{{ _('doğrulanmış değer yok, ortalama hesaplanmadı') }}{% endif %}</span></div>
+  <svg viewBox="0 0 {{ g.w }} {{ g.h }}" class="rrg fvmap" role="img" aria-label="{{ _('Değer ve trend kadranı') }}">
+    <rect x="{{ g.cx }}" y="{{ g.pad }}" width="{{ g.w - g.pad - g.cx }}" height="{{ g.cy - g.pad }}" class="q-lider"/>
+    <rect x="{{ g.cx }}" y="{{ g.cy }}" width="{{ g.w - g.pad - g.cx }}" height="{{ g.h - g.pad - g.cy }}" class="q-zayif"/>
+    <rect x="{{ g.pad }}" y="{{ g.cy }}" width="{{ g.cx - g.pad }}" height="{{ g.h - g.pad - g.cy }}" class="q-gec"/>
+    <rect x="{{ g.pad }}" y="{{ g.pad }}" width="{{ g.cx - g.pad }}" height="{{ g.cy - g.pad }}" class="q-top"/>
+    <line x1="{{ g.cx }}" y1="{{ g.pad }}" x2="{{ g.cx }}" y2="{{ g.h - g.pad }}" class="axis"/><line x1="{{ g.pad }}" y1="{{ g.cy }}" x2="{{ g.w - g.pad }}" y2="{{ g.cy }}" class="axis"/>
+    <text x="{{ g.w - g.pad - 4 }}" y="{{ g.pad + 14 }}" text-anchor="end" class="ql">{{ names.ucuz_guclu }}</text><text x="{{ g.w - g.pad - 4 }}" y="{{ g.h - g.pad - 6 }}" text-anchor="end" class="ql">{{ names.ucuz_kirik }}</text>
+    <text x="{{ g.pad + 4 }}" y="{{ g.pad + 14 }}" class="ql">{{ names.pahali_guclu }}</text><text x="{{ g.pad + 4 }}" y="{{ g.h - g.pad - 6 }}" class="ql">{{ names.pahali_kirik }}</text>
+    <text x="{{ g.w / 2 }}" y="{{ g.h - 8 }}" text-anchor="middle" class="ax">{{ _('adil değere uzaklık (±{0}) →', pc(g.dx, 0)) }}</text>
+    <text x="12" y="{{ g.h / 2 }}" text-anchor="middle" class="ax" transform="rotate(-90 12 {{ g.h / 2 }})">{{ _('trend puanı (0-100) →') }}</text>
+    {% for p in g.points %}{% if p.from %}<polyline points="{{ p.from[0] }},{{ p.from[1] }} {{ p.x }},{{ p.y }}" class="tail"/>{% endif %}
+    <circle cx="{{ p.x }}" cy="{{ p.y }}" r="{{ 6 if p.held else 4 }}" class="dot-{{ tone[p.quadrant] }}"/><text x="{{ p.x - 8 if p.left else p.x + 8 }}" y="{{ p.y - 6 }}" {% if p.left %}text-anchor="end" {% endif %}class="lab">{{ p.symbol }}</text>{% endfor %}
+  </svg>
+  <p class="xs muted">{{ _('Büyük nokta: portföyde. Çizgi: geçen haftadan bu yana. Yalnız doğrulanmış değerler çizilir.') }}</p>
+  {% if r.unverified %}<p class="small"><b>{{ _('Doğrulanamadı') }}</b>: {{ r.unverified|join(', ') }}. <span class="muted">{{ _('Yöntemler birbirinden çok ayrışıyor ya da değer fiyattan %100\'den uzak; kadrana ve ortalamaya girmez.') }}</span></p>{% endif %}</section>
+<section class="panel hsec"><div class="sec-head"><h2>{{ _('Hisseler') }}</h2></div><div class="table-scroll"><table class="compact">
+  <tr><th>{{ _('Hisse') }}</th><th>{{ _('Kadran') }}</th><th class="num">{{ _('Fiyat') }}</th><th class="num">{{ _('Adil değer') }}</th><th class="num">{{ _('Uzaklık') }}</th><th class="num">{{ _('Trend') }}</th><th>{{ _('Güven') }}</th></tr>
+  {% for x in r['items'] %}<tr{% if not x.verified %} class="muted"{% endif %}><td><a href="/h/{{ x.symbol }}/karne"><b>{{ x.symbol }}</b></a>{% if x.held %} <span class="badge">{{ _('portföy') }}</span>{% endif %}</td>
+    <td>{% if x.verified %}{{ x.quadrant_tr }}{% if x.borderline %} <span class="muted">({{ _('sınırda') }})</span>{% endif %}{% else %}{{ _('doğrulanamadı') }}{% endif %}</td>
+    <td class="num">{{ tn(x.price) }}$</td>{% if x.verified %}<td class="num">{{ tn(x.fair) }}$</td><td class="num {{ x.upside|sgn }}">{{ tp(x.upside, 0) }}</td>{% else %}<td class="num" colspan="2" title="{{ _('hesaplanan {0}$', tn(x.fair)) }}">{{ _('doğrulanamadı') }}</td>{% endif %}
+    <td class="num">{{ tn(x.trend, 0) }}</td><td>{{ x.confidence }}</td></tr>{% endfor %}</table></div></section>
+<section class="panel hsec"><div class="sec-head"><h2>{{ _('Haftalık seyir') }}</h2><span class="stamp">{{ _('adil değere uzaklık, haftanın son karnesi') }}</span></div><div class="table-scroll"><table class="compact">
+  <tr><th>{{ _('Hisse') }}</th>{% for w in weeks %}<th class="num">{{ w|trdate }}</th>{% endfor %}</tr>
+  {% for x, row in course %}<tr><td><b>{{ x.symbol }}</b></td>{% for h in row %}<td class="num{% if h and h.verified %} {{ h.upside|sgn }}{% else %} muted{% endif %}">{% if not h %}—{% elif h.verified %}{{ tp(h.upside, 0) }}{% else %}{{ _('doğrulanamadı') }}{% endif %}</td>{% endfor %}</tr>{% endfor %}
+  <tr><td>{{ _('Ortalama') }}</td>{% for a in average %}<td class="num">{% if a.n %}{{ tp(a.upside, 0) }} <span class="muted">({{ a.n }})</span>{% else %}—{% endif %}</td>{% endfor %}</tr></table></div></section>
+{% if r.missing %}<section class="panel hsec"><p class="muted">{{ _('Eksik') }}: {% for m in r.missing %}{{ m }}{% if not loop.last %} · {% endif %}{% endfor %}</p></section>{% endif %}
+<p class="muted small">{{ r.note }}</p>{% endif %}
+{% endblock %}

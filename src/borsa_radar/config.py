@@ -97,6 +97,7 @@ MACRO_PROXIES = {"^VIX": "VIX", "^VIX3M": N_("VIX 3 ay"), "^VXN": N_("VXN (Nasda
                  "^IRX": N_("ABD 3A faiz"), "DX-Y.NYB": N_("Dolar endeksi"), "GLD": N_("Altın"), "USO": N_("Petrol"),
                  "HYG": N_("Yüksek getirili tahvil"), "LQD": N_("Yatırım yapılabilir tahvil"), "TLT": "20+Y Hazine",
                  "BTC-USD": "Bitcoin"}
+VOL_TERM = {"^VIX9D": N_("VIX 9 gün"), "^VIX": "VIX", "^VIX3M": N_("VIX 3 ay"), "^VIX6M": N_("VIX 6 ay"), "^VVIX": "VVIX"}
 # FMP / Yahoo sector name → SPDR sector ETF
 SECTOR_TO_ETF = {"Technology": "XLK", "Financial Services": "XLF", "Financials": "XLF", "Energy": "XLE",
                  "Healthcare": "XLV", "Health Care": "XLV", "Industrials": "XLI", "Consumer Cyclical": "XLY",
@@ -106,7 +107,7 @@ SECTOR_TO_ETF = {"Technology": "XLK", "Financial Services": "XLF", "Financials":
 
 
 def market_universe() -> list[str]:
-    return list(INDEX_ETFS) + list(SECTOR_ETFS) + list(FACTOR_ETFS) + list(MACRO_PROXIES)
+    return list(INDEX_ETFS) + list(SECTOR_ETFS) + list(FACTOR_ETFS) + list(dict.fromkeys([*MACRO_PROXIES, *VOL_TERM]))
 
 # Settings stored in DB (editable from the UI); these are defaults.
 DEFAULT_SETTINGS = {

@@ -9,6 +9,7 @@ and a surprise is the miss measured in standard deviations of that rule's own pa
 
 from __future__ import annotations
 
+import json
 import logging
 import statistics
 from bisect import bisect_right
@@ -253,6 +254,31 @@ def upcoming(data: dict[str, list[tuple[str, float]]], days: int = 45) -> list[d
     return out
 
 
+def snapshot(panels: list[dict], today: date) -> None:
+    body = {i["series"]: [i["day"], i["value"], i["signal"]] for p in panels for i in p["series"] if i["day"]}
+    if body:
+        db.execute("INSERT INTO macro_snapshots(day, created_at, body) VALUES (?,?,?) ON CONFLICT(day) DO UPDATE SET created_at = excluded.created_at, body = excluded.body",
+                   (today.isoformat(), utcnow_iso(), json.dumps(body)))
+
+
+def day_changes(panels: list[dict], today: date) -> dict:
+    """What is different from the last stored day before today: new observations, revised values, changed colours."""
+    r = db.query_one("SELECT day, body FROM macro_snapshots WHERE day < ? ORDER BY day DESC LIMIT 1", (today.isoformat(),))
+    if not r:
+        return {"since": None, "items": []}
+    old, out = json.loads(r["body"]), []
+    for p in panels:
+        for i in p["series"]:
+            o = old.get(i["series"])
+            if not o or not i["day"] or o == [i["day"], i["value"], i["signal"]]:
+                continue
+            out.append({"series": i["series"], "name": i["name"], "unit": i["unit"], "panel": p["key"], "prev_day": o[0], "prev_value": o[1], "day": i["day"], "value": i["value"],
+                        "change": round(i["value"] - o[1], 3), "prev_signal": o[2], "signal": i["signal"], "kind": "new" if i["day"] > o[0] else "revised" if i["value"] != o[1] else "colour",
+                        "colour_changed": o[2] != i["signal"]})
+    out.sort(key=lambda x: not x["colour_changed"])
+    return {"since": r["day"], "items": out}
+
+
 def compute() -> dict:
     today = date.today()
     data = {s: load(s) for s in SERIES}
@@ -269,8 +295,11 @@ def compute() -> dict:
     dated = {u["release"] for u in up}
     missing += [_tr("{0}: sonraki tarih takvimde yok", _tr(n)) for k, n in (("cpi", N_("TÜFE")), ("nfp", N_("İstihdam")), ("pce", "PCE"), ("fomc", "FOMC")) if k not in dated]
     days = [i["day"] for i in flat if i["day"]]
+    moved = day_changes(panels, today)
+    if moved["since"] is None:
+        missing.append(_tr("önceki günün makro kaydı (karşılaştırma ilk kayıttan sonraki gün başlar)"))
     return {"as_of": max(days, default=None), "source": _tr(SOURCE), "panels": panels, "surprises": [x for s in RELEASES if (x := surprise(s, data[s]))],
-            "upcoming": up, "missing": missing,
+            "upcoming": up, "since_yesterday": moved, "missing": missing,
             "colour_rule": _tr("Renk, serinin olumsuz yöndeki 10 yıllık yüzdeliğidir: 75 üstü sarı, 90 üstü kırmızı.")}
 
 
@@ -278,6 +307,7 @@ def run(fetch: bool = True) -> dict:
     res = refresh() if fetch else {"failed": {}}
     r = compute()
     r["fetch_errors"] = res["failed"]
+    snapshot(r["panels"], date.today())
     f, checked = found({s: load(s) for s in SERIES})
     signals.sync(KIND, f, checked)
     return r
@@ -293,4 +323,4 @@ def context_block() -> dict:
     return signals.block(kinds=KIND, as_of=r["as_of"], source=r["source"], severity=2 if red else 0,
                          headline=_tr("8 makro panelin {0} tanesi kırmızı, {1} tanesi sarı.", len(red), len(yellow)),
                          metrics={"panels": [{"key": p["key"], "name": p["name"], "signal": p["signal"], "series": [{k: i[k] for k in keep} for i in p["series"]]} for p in r["panels"]],
-                                  "surprises": [x for x in r["surprises"] if abs(x["z"]) >= 1], "upcoming": r["upcoming"][:3]}, next_check=nxt, missing=r["missing"])
+                                  "surprises": [x for x in r["surprises"] if abs(x["z"]) >= 1], "upcoming": r["upcoming"][:3], "since_yesterday": r["since_yesterday"]}, next_check=nxt, missing=r["missing"])

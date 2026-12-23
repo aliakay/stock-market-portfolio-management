@@ -102,3 +102,30 @@ def test_context_block_and_cli(capsys):
     b = fb.context_block()
     assert b["signal"] == "green" and b["next_check"] and [x["symbol"] for x in b["metrics"]["held"]] == ["AAA"]
     assert cli.main(["fairvalue"]) == 0 and "Ucuz ve Güçlü" in capsys.readouterr().out
+
+
+def test_unverified_values_stay_out_of_quadrants_average_and_signals():
+    _card("AAA", "2026-12-04", 10, 60)
+    _card("AAA", "2026-12-11", -10, 60, "düşük")          # low confidence, close to the price
+    _card("BBB", "2026-12-04", 90, 60)
+    _card("BBB", "2026-12-11", 101, 40)                   # fair confidence, too far from the price
+    r = fb.run(TODAY)
+    assert sorted(r["unverified"]) == ["AAA", "BBB"] and not any(r["quadrants"].values()) and r["average"] == {"n": 0, "upside": None}
+    assert {k for k in _open()} == {("AAA", "upside")} and _open()["AAA", "upside"]["severity"] == 1
+    h = fb.history({"AAA", "BBB"}, today=TODAY)
+    assert [(a["n"], a["upside"]) for a in h["average"]] == [(2, 50.0), (0, None)] and [x["verified"] for x in h["by_symbol"]["BBB"]] == [True, False]
+
+
+def test_page(monkeypatch):
+    from fastapi.testclient import TestClient
+    from borsa_radar.web.app import app
+    c = TestClient(app)
+    assert "Henüz adil değer kaydı yok" in c.get("/portfolio/adil-deger").text
+    day = date.today().isoformat()
+    _card("AAA", day, 10, 60)
+    _card("BBB", day, 400, 60, "düşük")
+    fb.run()
+    c.cookies.set("lang", "en")
+    t = c.get("/portfolio/adil-deger").text
+    svg = t[t.index("<svg viewBox"):t.index("</svg>", t.index("<svg viewBox"))]
+    assert "AAA" in svg and "BBB" not in svg and "Unconfirmed" in t and "\x02" not in t

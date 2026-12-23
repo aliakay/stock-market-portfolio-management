@@ -131,13 +131,13 @@ def set_language(code: str, next: str = "/"):
 # One site: top-level sections, each with its own sub-tabs.
 NAV = [
     (N_("Bugün"), "/", [(N_("Bugün"), "/"), (N_("Karar"), "/karar")]),
-    (N_("Portföy"), "/portfolio", [(N_("Özet"), "/portfolio"), ("Risk", "/portfolio/risk"), (N_("Koruma"), "/portfolio/koruma"), (N_("Tez defteri"), "/tez"), (N_("İşlemler"), "/portfolio/trades"),
+    (N_("Portföy"), "/portfolio", [(N_("Özet"), "/portfolio"), ("Risk", "/portfolio/risk"), (N_("Koruma"), "/portfolio/koruma"), (N_("Adil değer"), "/portfolio/adil-deger"), (N_("Tez defteri"), "/tez"), (N_("İşlemler"), "/portfolio/trades"),
                               (N_("Kapanan pozisyonlar"), "/portfolio/closed"), (N_("Davranış"), "/portfolio/davranis"),
                               (N_("İşlem öncesi kontrol"), "/portfolio/kontrol"), (N_("Vergi"), "/portfolio/vergi")]),
     (N_("Piyasa"), "/piyasa", [(N_("Rejim & Nabız"), "/piyasa"), (N_("Makro gelişmeler"), "/macro"), (N_("Takvim"), "/calendar")]),
     ("Hisseler", "/tickers", [("Hisselerim", "/tickers"), (N_("Bilançolar"), "/bilancolar"), (N_("Fiyat alarmları"), "/alarmlar"), (N_("Fikir listesi"), "/fikirler"), (N_("Tarayıcı"), "/tarayici")]),
     ("Setup", "/setups", [(N_("Günün setup'ları"), "/setups"), (N_("Strateji laboratuvarı"), "/setups/strateji")]),
-    (N_("Akış"), "/akis", [(N_("Tüm gelişmeler"), "/akis"), (N_("Günlük özetler"), "/digests")]),
+    (N_("Akış"), "/akis", [(N_("Tüm gelişmeler"), "/akis"), (N_("Günlük rapor"), "/gunluk-rapor"), (N_("YouTube'da sor"), "/akis/youtube"), (N_("Günlük özetler"), "/digests")]),
     (N_("Ayarlar"), "/settings", [(N_("Ayarlar"), "/settings")]),
 ]
 
@@ -307,7 +307,11 @@ def macro_page(request: Request, imp: int = 3, days: int = 7):
     rows = _events(types=["macro", "data", "reg"], min_imp=imp, days=days, limit=150, include_backfill=imp <= 1)
     quotes = market.quotes(list(config.MARKET_INSTRUMENTS))
     cal = macro.upcoming(24 * 14)
-    return render(request, "macro.html", rows=rows, quotes=quotes, instruments=config.MARKET_INSTRUMENTS, cal=cal, imp=imp, days=days, kalshi=kalshi.overview())
+    from .. import macro_dash
+    md = macro_dash.compute() if db.query_one("SELECT 1 FROM macro_series LIMIT 1") else None
+    from ..collectors import cot
+    ct = cot.compute() if db.query_one("SELECT 1 FROM cot_weekly LIMIT 1") else None
+    return render(request, "macro.html", md=md, cot=ct, mnum=macro_dash.num, rows=rows, quotes=quotes, instruments=config.MARKET_INSTRUMENTS, cal=cal, imp=imp, days=days, kalshi=kalshi.overview())
 
 
 @app.get("/api/positioning/{symbol}")
@@ -832,7 +836,8 @@ def hub_page(request: Request, symbol: str, imp: int = 2):
         kc = karar.current(sym)   # latest run only: no stale card after the position is sold
     except Exception:  # noqa: BLE001
         kc = None
-    return render(request, "hub.html", h=h, kc=kc, card=scorecard.latest(sym), active_setups=active, ev_rows=rows, imp=imp,
+    from ..collectors import f13
+    return render(request, "hub.html", h=h, kc=kc, funds=f13.stock(sym), card=scorecard.latest(sym), active_setups=active, ev_rows=rows, imp=imp,
                   reports=reports, fin=xbrl.quarter_table(sym, 8) if h["watched"] else [], fmt_usd=xbrl._fmt_usd,
                   upcoming=[c for c in macro.upcoming(24 * 90) if c["key"] == f"earnings:{sym}"],
                   tez=_thesis.for_symbol(sym), price_alerts=_alerts.list_(sym),
@@ -945,7 +950,7 @@ def healthz():
 # ── plug-in routers: web/routes_<name>.py exposing `router` (APIRouter); loaded if present ──
 import importlib as _importlib  # noqa: E402
 
-for _m in ("behavior", "precheck", "tax", "earnings", "alerts", "karar", "strateji", "fikir", "tarayici", "derin", "koruma"):
+for _m in ("behavior", "precheck", "tax", "earnings", "alerts", "karar", "strateji", "fikir", "tarayici", "derin", "koruma", "adildeger", "brief"):
     try:
         app.include_router(_importlib.import_module(f".routes_{_m}", __package__).router)
     except ModuleNotFoundError as _exc:

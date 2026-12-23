@@ -19,7 +19,10 @@ It runs on your own machine. Your trades, keys and database never leave it. The 
 | **Thesis notebook & alerts** | Why you hold it and what would prove you wrong; price alerts (`/tez`, `/alarmlar`) |
 | **Signals** | One table of what crossed a threshold and what changed since the last read (`borsa-radar signals --since last --json --mark-read`), fed by the reports below; JSON first, for an agent to read |
 | **Deep report** | 20 quarters from SEC XBRL, segments, guidance record, 10-year valuation band, reverse DCF, scenarios, a separate red-team pass, watch board; numbers in LLM text are checked against the data (`/h/SYM/derin`, `borsa-radar report SYM --json`) |
-| **Protection, exits, macro, fair value** | Hedge cost with QQQ/SPY options (`protect`, `/portfolio/koruma`), rule-based exit levels per position (`exits`), 8 macro panels with surprises and scenarios (`macro`), valuation and trend quadrants week by week (`fairvalue`); all with `--json` |
+| **Protection, exits, macro, fair value** | Hedge cost with QQQ/SPY options (`protect`, `/portfolio/koruma`), rule-based exit levels per position (`exits`), 8 macro panels with surprises and scenarios (`macro`, `/macro`), valuation and trend quadrants week by week (`fairvalue`, `/portfolio/adil-deger`); all with `--json` |
+| **Daily brief** | Every block of the morning in one JSON, stored per day: portfolio against S&P 500 and Nasdaq 100, trades, regime, signals, news, setups, calendar (`borsa-radar brief --json [--date 2026-12-20]`, archive and HTML download on `/gunluk-rapor`) |
+| **Volatility, COT, 13F** | VIX term structure, VVIX and index IV Rank (`vol`), CFTC positions of large speculators with a 3-year COT Index (`cot`), quarterly moves of 30 large funds in your stocks (`funds [SYM]`, first run with `--fetch`); all with `--json` |
+| **Ask YouTube** | Full-text search over the followed channels: quotes checked word for word, or a clearly labelled inference (`borsa-radar yt ask "question" [--channel NAME] [--mode cikarim] --json`, `yt mentions NVDA`, `/akis/youtube`) |
 | **Stock screener** | ~4,000 US stocks, 30+ fields incl. beta and correlation with *your* portfolio, presets, saved screens, CSV (`/tarayici`, `borsa-radar tara`) |
 | **Stock hub & scorecard** | Numbers, news, analysts, insiders, options map, fair value (`/h/NVDA`, `/h/NVDA/karne`) |
 | **Market** | Regime, breadth, sector rotation, factors, macro calendar, Fed odds (`/piyasa`, `/calendar`) |
@@ -42,6 +45,8 @@ Every number shows its source and date in the UI. Free sources unless noted; key
 | [FRED](https://fred.stlouisfed.org) | US macro release calendar | free key |
 | [Marketaux](https://www.marketaux.com) | Extra news feed | free key |
 | [Kalshi](https://kalshi.com) | Prediction-market odds (Fed decisions, macro) | none |
+| [CFTC](https://publicreporting.cftc.gov) open data | Commitments of Traders (weekly) | none |
+| SEC EDGAR 13F-HR and fails-to-deliver files | Fund holdings (quarterly), CUSIP to ticker | none (`SEC_USER_AGENT`) |
 | [FINRA](https://www.finra.org) | Short interest | none |
 | [ApeWisdom](https://apewisdom.io) | Reddit mention counts | none |
 | [USAspending](https://www.usaspending.gov) | Federal contracts by company | none |

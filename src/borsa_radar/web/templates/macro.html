@@ -3,7 +3,12 @@
 {% block title %}{{ _('Makro · Borsa Radar') }}{% endblock %}
 {% block content %}
 <div class="pf-head"><div><h1 style="margin-bottom:2px">{{ _('Makro gelişmeler') }}</h1><p class="lede">{{ _('Fed, veri açıklamaları ve düzenlemeler; tahmin piyasası olasılıkları (Kalshi). Rejim ve genişlik için Rejim & Nabız sekmesi.') }}</p></div></div>
-<div class="quotes">
+{% if md %}{% include "_macro_panels.html" %}{% else %}<div class="empty">{{ _('Makro pano henüz hesaplanmadı.') }}</div>{% endif %}
+{% if cot %}<section class="panel hsec"><div class="sec-head"><h2>{{ _('Büyük spekülatörler (COT)') }}</h2><span class="stamp">T = <b>{{ cot.as_of }}</b> · {{ cot.source }}</span></div>
+  <div class="table-scroll"><table class="compact"><tr><th>{{ _('Kontrat') }}</th><th class="num">{{ _('Net pozisyon') }}</th><th class="num">{{ _('Haftalık değişim') }}</th><th class="num">COT Index</th><th></th></tr>
+  {% for v in cot.contracts %}<tr><td>{{ v.name }}</td><td class="num">{{ tn(v.net, 0) }}</td><td class="num">{{ mnum(v.chg_1w, 0, true) }}</td><td class="num">{{ tn(v.index, 0) }}</td><td>{% if v.zone in ('low', 'high') %}<span class="badge warn">{{ _('uç bölge') }}</span>{% endif %}{% if v.turned %} <span class="badge warn">{{ _('yön değişti') }}</span>{% endif %}</td></tr>{% endfor %}</table></div>
+  <p class="xs muted">{{ cot.note }}</p></section>{% endif %}
+<div class="quotes hsec">
   {% for sym, label in instruments.items() %}{{ quote_box(sym, quotes.get(sym), label) }}{% endfor %}
 </div>
 {% if kalshi %}<section class="panel kalshi-panel"><h2 style="margin-top:0">{{ _('Tahmin piyasaları (Kalshi)') }}</h2>

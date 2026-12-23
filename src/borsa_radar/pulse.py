@@ -4,21 +4,25 @@ Index cards (trend, Weinstein-style stage, RSI), macro tiles, realized vs
 implied volatility with 1-year percentiles, momentum-factor stress,
 distribution days, watchlist/portfolio movers, the macro calendar, Fed-related
 prediction markets and the monthly options-expiry countdown.
+
+`borsa-radar vol --json` / context block `volatility`: the VIX term structure, VVIX and the index IV Rank (vol_* below).
 """
 
 from __future__ import annotations
 
 import calendar
+import logging
 import math
 from datetime import date, datetime, timedelta
 
 import pandas as pd
 
-from . import config, db, portfolio, prices, technicals
+from . import config, db, portfolio, prices, signals, technicals
 from .collectors import kalshi, macro
-from .util import parse_dt
-from .i18n import _tr
+from .util import parse_dt, tr_n
+from .i18n import N_, _tr
 
+log = logging.getLogger(__name__)
 YIELDS = {"^TNX", "^IRX"}
 
 
@@ -213,7 +217,7 @@ def build(m, i: int | None = None) -> dict:
     else:
         result = _tr("Endeks verisi doğrulanamadı.")
     return {"day": day, "indices": idx, "macro": macro_tiles(m, i), "vol": volatility(m, i), "dist": dist,
-            "movers": movers(day), "calendar": calendar_rows(10), "fed": fed_context(),
+            "term": vol_compute(), "movers": movers(day), "calendar": calendar_rows(10), "fed": fed_context(),
             "opex": next_opex(date.fromisoformat(day) + timedelta(days=1)), "result": result}
 
 
@@ -227,3 +231,130 @@ def facts_for_summary(day: str) -> dict:
     p = {c["symbol"]: c for c in index_cards(m, i) if not c.get("missing")}
     out = {k: round(p[k]["chg1"], 2) for k in ("SPY", "QQQ", "IWM") if k in p and p[k]["chg1"] is not None}
     return {"gunluk_degisim_yuzde": out}
+
+
+# ── volatility: VIX term structure, VVIX, index IV Rank ───
+
+VOL_KIND = "volatility"
+VOL_SOURCE = N_("Yahoo günlük kapanış (VIX9D, VIX, VIX3M, VIX6M, VVIX) ve SPY opsiyon zinciri")
+VVIX_AT, VIX_AT = 100, 20
+RANK_DAYS, RANK_MIN, IV_MIN = 252, 200, 20
+IV_KEY = "SPY@45D"      # iv_history row: at-the-money IV about 45 days out. Plain "SPY" there is the nearest expiry (stock hub), a different number.
+CURVES = {"contango": N_("contango (sakin yapı: yakın vade uzak vadeden ucuz)"), "backwardation": N_("backwardation (ters yapı: yakın vade uzak vadeden pahalı)"),
+          "karisik": N_("karışık (vadeler tek yönde sıralı değil)")}
+
+
+def curve_label(v9: float, v30: float, v3m: float) -> str:
+    return "backwardation" if v9 > v30 > v3m else "contango" if v9 < v30 < v3m else "karisik"
+
+
+def iv_rank(xs: list[float]) -> float | None:
+    """Where the last value sits between the lowest and highest of the window (0-100)."""
+    lo, hi = min(xs), max(xs)
+    return round((xs[-1] - lo) / (hi - lo) * 100, 1) if hi > lo else None
+
+
+def atm_iv(chain: dict) -> float | None:
+    """Mean of the call and put IV at the strike nearest to the price; an absurd quote is no quote."""
+    iv = {k: {r["strike"]: r["iv"] for r in chain[k] if r["strike"] and r["iv"] and 0.01 <= r["iv"] <= 5} for k in ("calls", "puts")}
+    both = set(iv["calls"]) & set(iv["puts"])
+    if not both or not chain.get("spot"):
+        return None
+    k = min(both, key=lambda x: abs(x - chain["spot"]))
+    return (iv["calls"][k] + iv["puts"][k]) / 2 if abs(k / chain["spot"] - 1) <= 0.02 else None
+
+
+def store_index_iv() -> float | None:
+    """One value a day for the SPY IV Rank (network: free Yahoo chain)."""
+    from . import protect
+    f = protect.index_chain("SPY")
+    v = atm_iv(f.data) if f and not f.stale else None
+    if v is not None:
+        db.execute("INSERT OR REPLACE INTO iv_history(symbol, day, atm_iv) VALUES (?,?,?)", (IV_KEY, parse_dt(f.fetched_at).astimezone(config.NY_TZ).date().isoformat(), v))
+    return v
+
+
+def vol_compute() -> dict:
+    """From stored closes only. The three points of the curve must come from the same day."""
+    since = (date.today() - timedelta(days=400)).isoformat()
+    xs = {s: {b["day"]: b["close"] for b in prices.bars(s, since) if b["close"]} for s in config.VOL_TERM}
+    missing, days = [], sorted(set(xs["^VIX9D"]) & set(xs["^VIX"]) & set(xs["^VIX3M"]))
+    out = {"as_of": days[-1] if days else max(xs["^VIX"], default=None), "source": _tr(VOL_SOURCE), "points": {}, "curve": None, "curve_tr": None, "ratio_vix_vix3m": None,
+           "vix": None, "vvix": None, "vix_rank_1y": None, "spy_iv_rank": None}
+    day = out["as_of"]
+    for s, name in config.VOL_TERM.items():
+        v = xs[s].get(day) if day else None
+        out["points"][s.lstrip("^").lower()] = None if v is None else round(v, 2)
+        if v is None:
+            missing.append(_tr("{0}: {1} kapanışı yok", _tr(name), day or "—"))
+    p = out["points"]
+    out["vix"], out["vvix"] = p["vix"], p["vvix"]
+    if days:
+        out["curve"] = curve_label(p["vix9d"], p["vix"], p["vix3m"])
+        out["curve_tr"] = _tr(CURVES[out["curve"]])
+        out["ratio_vix_vix3m"] = round(p["vix"] / p["vix3m"], 3)
+        prev = days[-2] if len(days) > 1 else None
+        out["previous"] = {"day": prev, "curve": curve_label(*(xs[s][prev] for s in ("^VIX9D", "^VIX", "^VIX3M"))), "vix": round(xs["^VIX"][prev], 2)} if prev else None
+    vix = [v for d, v in sorted(xs["^VIX"].items()) if day and d <= day][-RANK_DAYS:]
+    if len(vix) >= RANK_MIN:
+        out["vix_rank_1y"] = {"rank": iv_rank(vix), "days": len(vix), "note": _tr("VIX'in son bir yıldaki en düşük ve en yüksek değeri arasındaki yeri (S&P 500 opsiyonlarının IV Rank karşılığı)")}
+    else:
+        missing.append(_tr("VIX sırası: {0} gün veri var, en az {1} gerekir", len(vix), RANK_MIN))
+    iv = db.query("SELECT day, atm_iv FROM iv_history WHERE symbol = ? ORDER BY day DESC LIMIT ?", (IV_KEY, RANK_DAYS))[::-1]
+    if len(iv) >= IV_MIN:
+        out["spy_iv_rank"] = {"rank": iv_rank([r["atm_iv"] for r in iv]), "iv_pct": round(iv[-1]["atm_iv"] * 100, 1), "day": iv[-1]["day"], "days": len(iv)}
+        if len(iv) < RANK_MIN:
+            missing.append(_tr("SPY IV Rank yalnız {0} günlük geçmişle", len(iv)))
+    else:
+        missing.append(_tr("SPY IV Rank: {0} gün kayıt var, en az {1} gerekir (her gece bir kayıt eklenir)", len(iv), IV_MIN))
+    out["missing"] = missing
+    return out
+
+
+def vol_found(r: dict) -> tuple[list[dict], set]:
+    out, checked, p = [], set(), r["points"]
+    if r["curve"]:
+        checked.add(("", "curve"))
+        if r["curve"] == "backwardation":
+            out.append({"symbol": None, "key": "curve", "severity": 3, "value": r["ratio_vix_vix3m"], "threshold": 1, "crossed": "vix9d>vix>vix3m",
+                        "headline": _tr("VIX vade yapısı terse döndü: 9 gün {0}, 30 gün {1}, 3 ay {2}.", tr_n(p["vix9d"], 1), tr_n(p["vix"], 1), tr_n(p["vix3m"], 1))})
+    if r["vvix"] is not None:
+        checked.add(("", "vvix"))
+        if r["vvix"] > VVIX_AT:
+            out.append({"symbol": None, "key": "vvix", "severity": 2, "value": r["vvix"], "threshold": VVIX_AT, "crossed": f"vvix>{VVIX_AT}",
+                        "headline": _tr("VVIX {0} (eşik {1}): VIX'in kendisi oynak.", tr_n(r["vvix"], 1), VVIX_AT)})
+    if r["vix"] is not None:
+        checked.add(("", "vix20"))
+        if r["vix"] > VIX_AT:
+            out.append({"symbol": None, "key": "vix20", "severity": 2, "value": r["vix"], "threshold": VIX_AT, "crossed": f"vix>{VIX_AT}",
+                        "headline": _tr("VIX {0} üstüne çıktı: {1}.", VIX_AT, tr_n(r["vix"], 1))})
+    return out, checked
+
+
+def vol_run(fetch: bool = True) -> dict:
+    if fetch:
+        try:
+            prices.refresh(list(config.VOL_TERM))
+            store_index_iv()
+        except Exception as exc:  # noqa: BLE001 - the stored closes still give the last picture
+            log.warning("volatility refresh failed: %s", exc)
+    r = vol_compute()
+    f, checked = vol_found(r)
+    signals.sync(VOL_KIND, f, checked, as_of=r["as_of"])
+    return r
+
+
+def vol_headline(r: dict) -> str:
+    if not r["curve"]:
+        return _tr("VIX vade yapısı doğrulanamadı.")
+    s = _tr("VIX {0}, vade yapısı {1}", tr_n(r["vix"], 1), r["curve_tr"])
+    return s + (_tr("; VVIX {0}.", tr_n(r["vvix"], 1)) if r["vvix"] is not None else ".")
+
+
+def vol_context_block() -> dict:
+    nxt = signals.next_run((1, 2, 3, 4, 5), 0, 50)
+    r = vol_compute()
+    if not r["as_of"]:
+        return signals.empty_block(_tr(VOL_SOURCE), "vol --json", nxt)
+    m = {k: r.get(k) for k in ("points", "curve", "ratio_vix_vix3m", "vix_rank_1y", "spy_iv_rank", "previous")}
+    return signals.block(kinds=VOL_KIND, as_of=r["as_of"], source=r["source"], severity=0, headline=vol_headline(r), metrics=m, next_check=nxt, missing=r["missing"])

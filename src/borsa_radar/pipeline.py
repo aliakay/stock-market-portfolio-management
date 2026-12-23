@@ -184,6 +184,28 @@ def macro_dash_job() -> None:
         log.warning("macro dashboard: %d series not refreshed", len(r["fetch_errors"]))
 
 
+def volatility_job() -> None:
+    from . import pulse
+    pulse.vol_run()
+
+
+def cot_job() -> None:
+    from .collectors import cot
+    cot.run()
+
+
+def funds_job() -> None:
+    from .collectors import f13
+    r = f13.run()
+    if r["fetch_errors"]:
+        log.warning("13F: %d funds not read", len(r["fetch_errors"]))
+
+
+def daily_brief_job() -> None:
+    from . import daily_brief
+    daily_brief.run()
+
+
 def process() -> None:
     """Analyze → reactions → alerts → research queue → send."""
     analyzer.analyze_pending()
@@ -270,6 +292,11 @@ def build_scheduler() -> BackgroundScheduler:
     s.add_job(_job("protect", protect_job), "cron", day_of_week="tue-sat", hour=2, minute=0, id="protect")
     s.add_job(_job("deep_reports", deep_reports_weekly), "cron", day_of_week="sun", hour=3, minute=0, id="deep_reports")
     s.add_job(_job("deep_watch", deep_reports_nightly), "cron", day_of_week="tue-sat", hour=3, minute=20, id="deep_watch")
+    s.add_job(_job("volatility", volatility_job), "cron", day_of_week="tue-sat", hour=0, minute=50, id="volatility")
+    # the CFTC publishes on Friday 15:30 New York time, after a holiday on Monday
+    s.add_job(_job("cot", cot_job), "cron", day_of_week="mon,tue,sat", hour=8, minute=10, id="cot")
+    s.add_job(_job("funds", funds_job), "cron", day_of_week="tue-sat", hour=3, minute=50, id="funds")
+    s.add_job(_job("daily_brief", daily_brief_job), "cron", hour=7, minute=40, id="daily_brief")   # after the night jobs and the macro run
     # APScheduler combines day and day_of_week with AND: the first Sunday of every month
     s.add_job(_job("lab_audit", lab_audit), "cron", day="1-7", day_of_week="sun", hour=7, minute=0, id="lab_audit")
     s.add_job(_job("alerts_live", alerts_live), "interval", minutes=10, id="alerts_live")

@@ -1,0 +1,20 @@
+{# 8 macro panels, what moved since the last stored day, scenarios of the next releases. md = macro_dash.compute() #}
+{% macro num(v, sign=false) %}{{ mnum(v, 2, sign) }}{% endmacro %}
+{% set M = md.since_yesterday %}
+<div class="stamp">T = <b>{{ md.as_of }}</b> · {{ md.source }}</div>
+<div class="mpanels">{% for p in md.panels %}<section class="panel mp-{{ p.signal or 'none' }}"><h3>{{ p.name }}</h3>
+  {% for i in p.series %}<div class="mrow"><span>{{ i.name }}</span><b>{% if i.value is none %}{{ _('doğrulanamadı') }}{% else %}{{ num(i.value) }} <span class="muted small">{{ i.unit }}</span>{% endif %}</b></div>
+  {% if i.value is not none %}<div class="xs muted">{{ i.day }}{% if i.stale %} ({{ _('eski') }}){% endif %} · {% if i.chg_1w is not none %}{{ _('1 hafta {0}', num(i.chg_1w, true)) }} · {% endif %}{{ _('3 ay {0}', num(i.chg_3m, true)) }}{% if i.pct_10y is not none %} · {{ _('10 yıllık yüzdelik {0}', i.pct_10y) }}{% endif %}</div>{% endif %}{% endfor %}</section>{% endfor %}</div>
+<p class="xs muted">{{ md.colour_rule }}</p>
+<section class="panel hsec"><div class="sec-head"><h2>{{ _('Dünden ne değişti') }}</h2>{% if M.since %}<span class="stamp">{{ _('karşılaştırılan kayıt: {0}', M.since) }}</span>{% endif %}</div>
+  {% if not M.since %}<p class="muted">{{ _('Önceki günün kaydı yok; karşılaştırma ikinci günden sonra başlar.') }}</p>
+  {% else %}{% if M['items'] %}<div class="table-scroll"><table class="compact"><tr><th>{{ _('Gösterge') }}</th><th class="num">{{ _('Önce') }}</th><th class="num">{{ _('Şimdi') }}</th><th class="num">{{ _('Fark') }}</th><th>{{ _('Renk') }}</th></tr>
+  {% set cname = {'red': _('kırmızı'), 'yellow': _('sarı'), 'green': _('yeşil')} %}
+  {% for c in M['items'] %}<tr><td>{{ c.name }}{% if c.kind == 'revised' %} <span class="muted">({{ _('düzeltildi') }})</span>{% endif %}<div class="xs muted">{{ c.prev_day }} → {{ c.day }}</div></td><td class="num">{{ num(c.prev_value) }}</td><td class="num">{{ num(c.value) }}</td><td class="num">{{ num(c.change, true) }}</td>
+    <td>{% if c.colour_changed %}{{ cname.get(c.prev_signal, '—') }} → <b>{{ cname.get(c.signal, '—') }}</b>{% else %}{{ cname.get(c.signal, '—') }}{% endif %}</td></tr>{% endfor %}</table></div>{% else %}<p class="muted">{{ _('Değişim yok.') }}</p>{% endif %}{% endif %}</section>
+<section class="panel hsec"><div class="sec-head"><h2>{{ _('Yaklaşan veriler ve senaryolar') }}</h2></div>
+  {% for u in md.upcoming %}<div class="mscen"><b>{{ u.name }}</b> <span class="muted">{{ u.at }}</span>
+    {% if u.expected and u.expected.value is defined %}<div class="small muted">{{ _('beklenti {0} {1} (kural: {2})', num(u.expected.value), u.expected.unit, u.expected.rule) }}</div>{% endif %}
+    {% if u.missing %}<div class="small muted">{{ u.missing }}</div>{% endif %}
+    {% for s in u.scenarios %}<div class="small"><b>{{ s['if'] }}</b>: {{ s.meaning }}</div>{% endfor %}</div>{% else %}<p class="muted">{{ _('Yakın tarihte önemli veri yok.') }}</p>{% endfor %}</section>
+{% if md.missing %}<p class="muted small">{{ _('Eksik') }}: {% for m in md.missing %}{{ m }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}

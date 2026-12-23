@@ -607,7 +607,7 @@ CREATE INDEX IF NOT EXISTS ix_ideas_sym ON ideas(symbol, screen, day);
 -- one row per condition that crossed a threshold (signals.py)
 CREATE TABLE IF NOT EXISTS signals (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    kind        TEXT NOT NULL,             -- deep_report | protect | exits | macro | fairvalue
+    kind        TEXT NOT NULL,             -- deep_report | protect | exits | macro | fairvalue | volatility | cot | funds
     symbol      TEXT NOT NULL DEFAULT '',  -- '' = portfolio / market wide (NULLs would never collide in UNIQUE)
     key         TEXT NOT NULL,
     severity    INTEGER NOT NULL,          -- 0..4
@@ -683,6 +683,75 @@ CREATE TABLE IF NOT EXISTS macro_series (
     fetched_at TEXT NOT NULL,
     PRIMARY KEY (series, day)
 );
+
+-- latest value and colour of every macro series at the end of a day: what "since yesterday" is compared with
+CREATE TABLE IF NOT EXISTS macro_snapshots (
+    day        TEXT PRIMARY KEY,          -- local day of the run
+    created_at TEXT NOT NULL,
+    body       TEXT NOT NULL              -- JSON {series: [observation day, value, signal]}
+);
+
+-- the whole picture of one morning as one JSON (daily_brief.py)
+CREATE TABLE IF NOT EXISTS daily_briefs (
+    day        TEXT PRIMARY KEY,          -- local day
+    created_at TEXT NOT NULL,
+    json       TEXT NOT NULL
+);
+
+-- searchable pieces of the YouTube archive; yt_fts.rowid = yt_chunks.id
+CREATE TABLE IF NOT EXISTS yt_chunks (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    video_id  TEXT NOT NULL,
+    start_sec INTEGER,                    -- NULL = no captions, so no position in the video
+    level     TEXT NOT NULL,              -- transcript | summary | title
+    text      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_yt_chunks_video ON yt_chunks(video_id);
+CREATE VIRTUAL TABLE IF NOT EXISTS yt_fts USING fts5(norm);
+
+-- CFTC Commitments of Traders, futures only, non-commercial traders (collectors/cot.py)
+CREATE TABLE IF NOT EXISTS cot_weekly (
+    contract   TEXT NOT NULL,             -- ES | NQ | RTY | VX | ZN | DX | GC | BTC
+    day        TEXT NOT NULL,             -- day the positions were counted (published about three days later)
+    open_interest REAL,
+    nc_long    REAL NOT NULL,
+    nc_short   REAL NOT NULL,
+    net        REAL NOT NULL,
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY (contract, day)
+);
+
+-- 13F-HR holdings of the funds in f13_funds.yaml (collectors/f13.py)
+CREATE TABLE IF NOT EXISTS f13_filings (
+    accession  TEXT PRIMARY KEY,
+    fund       TEXT NOT NULL,             -- key in f13_funds.yaml
+    period     TEXT NOT NULL,             -- quarter end
+    form       TEXT NOT NULL,             -- 13F-HR | 13F-HR/A
+    amendment  TEXT,                      -- RESTATEMENT | NEW HOLDINGS
+    filed      TEXT NOT NULL,
+    url        TEXT NOT NULL,
+    rows       INTEGER NOT NULL,
+    body       TEXT NOT NULL              -- JSON [[cusip, issuer, shares, value $]], options and bonds left out
+);
+CREATE INDEX IF NOT EXISTS ix_f13_filings ON f13_filings(fund, period);
+CREATE TABLE IF NOT EXISTS f13_holdings (
+    fund    TEXT NOT NULL,
+    period  TEXT NOT NULL,
+    cusip   TEXT NOT NULL,
+    symbol  TEXT,                         -- NULL = the CUSIP is not in cusip_map
+    name    TEXT NOT NULL,
+    shares  REAL NOT NULL,
+    value   REAL NOT NULL,                -- $ at the quarter end, as filed
+    PRIMARY KEY (fund, period, cusip)
+);
+CREATE INDEX IF NOT EXISTS ix_f13_symbol ON f13_holdings(symbol, period);
+-- CUSIP to ticker, from the SEC's fails-to-deliver files
+CREATE TABLE IF NOT EXISTS cusip_map (
+    cusip  TEXT PRIMARY KEY,
+    symbol TEXT NOT NULL,
+    day    TEXT NOT NULL                  -- settlement day of the row it was read from
+);
+CREATE INDEX IF NOT EXISTS ix_cusip_symbol ON cusip_map(symbol);
 """
 
 
@@ -727,6 +796,7 @@ MIGRATIONS = [
     ("notifications", "reason", "TEXT"),        # why an alert was dropped / how it was sent
     ("setups", "tier", "TEXT"),                 # 'liste' (own list) | 'kesif' (wide index universe); NULL = liste
     ("setups", "picked", "INTEGER"),            # discovery tier: 1 = one of the few shown on the page
+    ("yt_videos", "description", "TEXT"),       # from the channel feed; searched when a video has no captions
     ("setup_runs", "wide", "TEXT"),             # JSON: what the discovery scan covered and found
 ]
 

@@ -332,3 +332,14 @@ a.kchip:hover { text-decoration: none; filter: brightness(1.2); }
   .vdl { grid-template-columns: 1fr; gap: 0; } .vdl dd { margin-bottom: 6px; }
   .vpos th, .vpos td { white-space: nowrap; }
 }
+
+/* wide tables scroll inside their own box, the page never does */
+.table-scroll { overflow-x: auto; }
+.mpanels { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin: 10px 0; }
+.mpanels .panel { border-top: 3px solid var(--border); min-width: 0; } .mpanels h3 { margin: 0 0 6px; font-size: 14px; }
+.mpanels .mp-red { border-top-color: var(--neg); } .mpanels .mp-yellow { border-top-color: var(--warn); } .mpanels .mp-green { border-top-color: var(--pos); }
+.mrow { display: flex; justify-content: space-between; gap: 10px; margin-top: 5px; } .mrow b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mscen { padding: 8px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; } .mscen:last-child { border-bottom: 0; }
+svg.fvmap { max-width: 720px; display: block; margin: 0 auto; }
+.brow { padding: 6px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; } .brow:last-child { border-bottom: 0; }
+@media (max-width: 640px) { .panel.hsec { overflow-x: auto; } }
