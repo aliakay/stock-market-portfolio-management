@@ -579,6 +579,28 @@ CREATE TABLE IF NOT EXISTS ideas (
 );
 CREATE INDEX IF NOT EXISTS ix_ideas_run ON ideas(run_id, screen, rank);
 CREATE INDEX IF NOT EXISTS ix_ideas_sym ON ideas(symbol, screen, day);
+
+-- one row per condition that crossed a threshold (signals.py)
+CREATE TABLE IF NOT EXISTS signals (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind        TEXT NOT NULL,             -- deep_report | protect | exits | macro | fairvalue
+    symbol      TEXT NOT NULL DEFAULT '',  -- '' = portfolio / market wide (NULLs would never collide in UNIQUE)
+    key         TEXT NOT NULL,
+    severity    INTEGER NOT NULL,          -- 0..4
+    state       TEXT NOT NULL,             -- new | changed | ongoing | resolved
+    headline    TEXT NOT NULL,
+    value       REAL,
+    prev_value  REAL,
+    threshold   REAL,
+    crossed     TEXT,                      -- which threshold, e.g. 'fragility>=70'
+    payload     TEXT,                      -- JSON
+    as_of       TEXT,                      -- day of the data
+    first_seen  TEXT NOT NULL,
+    last_seen   TEXT NOT NULL,
+    changed_at  TEXT NOT NULL,             -- moves on new / changed / resolved only
+    UNIQUE(kind, symbol, key)
+);
+CREATE INDEX IF NOT EXISTS ix_signals_changed ON signals(changed_at DESC);
 """
 
 
