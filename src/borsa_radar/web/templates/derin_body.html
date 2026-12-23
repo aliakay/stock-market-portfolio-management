@@ -1,0 +1,77 @@
+{% macro v(x, d=1) %}{{ tn(x, d) if x is number else _('doğrulanamadı') }}{% endmacro %}
+{% macro pp(x, d=1) %}{{ pc(x, d) if x is number else '—' }}{% endmacro %}
+{% macro money(x) %}{{ big(x) if x is number else '—' }}{% endmacro %}
+{% macro comment(t) %}{% if t %}<p>{{ t }}</p>{% endif %}{% endmacro %}
+{% macro dot(s) %}<span class="{{ {'red':'neg','green':'pos'}.get(s, 'muted') }}">●</span>{% endmacro %}
+{% set tone = {'üstünde': 'pos', 'altında': 'neg'} %}
+<h1 style="margin-bottom:2px">{{ r.symbol }} · {{ r.name }}</h1>
+<div class="stamp">T = <b>{{ r.as_of }}</b> · {{ _('yazıldı {0}', r.created_at|local('%d.%m %H:%M')) }} · {{ r.sector or '—' }} · {{ r.industry or '—' }}</div>
+{% if r.one_liner %}<p class="lede">{{ r.one_liner }}</p>{% endif %}
+
+<div class="tiles">
+  <div class="tile"><div class="lbl">{{ _('Fiyat') }}</div><div class="val">{{ v(r.snapshot.price, 2) }}</div><div class="sub muted">{{ _('3 ay {0} · 1 yıl {1}', pp(r.snapshot.chg_3m_pct), pp(r.snapshot.chg_1y_pct)) }}</div></div>
+  <div class="tile"><div class="lbl">CAN SLIM</div><div class="val">{{ r.strip.canslim }}</div></div>
+  <div class="tile"><div class="lbl">{{ _('Senaryo bandı (1 yıl)') }}</div><div class="val">{% if r.strip.scenario_band %}{{ v(r.strip.scenario_band[0], 0) }} – {{ v(r.strip.scenario_band[1], 0) }}{% else %}—{% endif %}</div></div>
+  <div class="tile"><div class="lbl">{{ _('En büyük risk') }}</div><div class="sub">{{ r.strip.biggest_risk or '—' }}</div></div>
+  <div class="tile"><div class="lbl">{{ _('Kırmızı takım itirazı') }}</div><div class="val">{{ r.strip.red_team_count }}</div></div>
+</div>
+
+{% if r.missing %}<section class="panel hsec"><div class="sec-head"><h2>{{ _('Doğrulanamayanlar') }}</h2></div><p class="muted">{% for m in r.missing %}{{ m }}{% if not loop.last %} · {% endif %}{% endfor %}</p></section>{% endif %}
+
+<section class="panel hsec"><div class="sec-head"><h2>{{ _('İzlenecek tarihler') }}</h2></div>
+  {% for d in r.dates_to_watch %}<div>{{ d.date }} · {{ d.what }}</div>{% else %}<p class="muted">—</p>{% endfor %}</section>
+
+<section class="panel hsec"><div class="sec-head"><h2>{{ _('İş modeli ve segmentler') }}</h2></div>{{ comment(r.business.comment) }}
+  {% set seg = r.business.segments %}
+  {% if seg %}<div class="table-scroll"><table class="compact"><tr><th>{{ _('Kırılım') }}</th><th class="num">{{ _('Gelir') }}</th><th class="num">{{ _('Pay') }}</th><th class="num">{{ _('Yıllık') }}</th></tr>
+    {% for k in ('segment', 'product', 'region') %}{% for s in seg[k] or [] %}<tr><td>{{ s.name }}</td><td class="num">{{ money(s.revenue) }}</td><td class="num">{{ pp(s.share_pct) }}</td><td class="num">{{ pp(s.yoy_pct) }}</td></tr>{% endfor %}{% endfor %}</table></div>
+    <div class="stamp">SEC {{ seg.form }} · {{ seg.period_end }}</div>{% else %}<p class="muted">{{ _('doğrulanamadı') }}</p>{% endif %}</section>
+
+<section class="panel hsec"><div class="sec-head"><h2>{{ _('Neden şimdi') }}</h2></div>{{ comment(r.why_now.comment) }}
+  {% for e in r.why_now.events[:6] %}<div class="small"><span class="muted">{{ e.at }}</span> {{ e.title }}</div>{% endfor %}</section>
+
+<section class="panel hsec"><div class="sec-head"><h2>{{ _('Rekabet gücü ve akranlar') }}</h2><span class="stamp">{{ r.moat_peers.peers|join(', ') }}</span></div>{{ comment(r.moat_peers.comment) }}
+  <div class="table-scroll"><table class="compact"><tr><th>{{ _('Ölçü') }}</th><th class="num">{{ r.symbol }}</th><th class="num">{{ _('Akran medyanı') }}</th></tr>
+  {% for m in r.moat_peers.metrics.values() if m.name != 'Piyasa değeri' %}<tr><td>{{ m.name }}</td><td class="num">{{ v(m.target) }}</td><td class="num">{{ v(m.median) }}</td></tr>{% endfor %}</table></div></section>
+
+<section class="panel hsec"><div class="sec-head"><h2>{{ _('Yönetim') }}</h2></div>{{ comment(r.management.comment) }}
+  <p>{{ _('Son 365 gün: yönetici alımı {0}, satışı {1}', money(r.management.insider.buys_usd), money(r.management.insider.sells_usd)) }}</p>
+  <div class="table-scroll"><table class="compact"><tr><th>{{ _('Açıklama') }}</th><th class="num">{{ _('Gelir rehberliği') }}</th><th class="num">{{ _('Gerçekleşen') }}</th><th>{{ _('Sonuç') }}</th></tr>
+  {% for g in r.management.guidance_track.releases %}<tr><td>{{ g.filed }}</td><td class="num">{% if g.low %}{{ money(g.low) }} – {{ money(g.high) }}{% else %}—{% endif %}</td><td class="num">{{ money(g.actual) }}</td><td class="{{ tone.get(g.result, '') }}">{{ g.result }}</td></tr>{% endfor %}</table></div></section>
+
+<section class="panel hsec"><div class="sec-head"><h2>CAN SLIM</h2><span class="stamp">{{ r.strip.canslim }}</span></div>
+  {% for i in r.canslim['items'] %}<div>{{ dot('green' if i.pass else 'red' if i.pass is false else '') }} <b>{{ i.letter }}</b> {{ i.name }}: {{ i.text or v(i.value) }} <span class="muted">({{ _('eşik {0}', tn(i.threshold, 1)) }})</span></div>{% endfor %}</section>
+
+<section class="panel hsec"><div class="sec-head"><h2>{{ _('Finansallar ({0} çeyrek)', r.financials.n) }}</h2><span class="stamp">{{ r.financials.source }}</span></div>{{ comment(r.financials.comment) }}
+  <div class="table-scroll"><table class="compact"><tr><th>{{ _('Çeyrek sonu') }}</th><th class="num">{{ _('Gelir') }}</th><th class="num">{{ _('Yıllık') }}</th><th class="num">{{ _('Brüt marj') }}</th><th class="num">{{ _('Faaliyet marjı') }}</th><th class="num">{{ _('Net kâr') }}</th><th class="num">{{ _('Serbest nakit') }}</th></tr>
+  {% for q in r.financials.quarters %}<tr><td>{{ q.period_end }}</td><td class="num">{{ money(q.revenue) }}</td><td class="num">{{ pp(q.revenue_yoy_pct) }}</td><td class="num">{{ pp(q.gross_margin_pct) }}</td><td class="num">{{ pp(q.op_margin_pct) }}</td><td class="num">{{ money(q.net_income) }}</td><td class="num">{{ money(q.fcf) }}</td></tr>{% endfor %}</table></div></section>
+
+<section class="panel hsec"><div class="sec-head"><h2>{{ _('Kazanç kalitesi') }}</h2></div>{{ comment(r.quality.comment) }}{% if r.quality.note %}<p class="muted">{{ r.quality.note }}</p>{% endif %}</section>
+
+<section class="panel hsec"><div class="sec-head"><h2>{{ _('Değerleme') }}</h2></div>{{ comment(r.valuation.comment) }}
+  <div class="table-scroll"><table class="compact"><tr><th>{{ _('Çarpan') }}</th><th class="num">{{ _('Bugün') }}</th><th class="num">{{ _('En düşük') }}</th><th class="num">{{ _('Medyan') }}</th><th class="num">{{ _('En yüksek') }}</th><th class="num">{{ _('Yüzdelik') }}</th><th class="num">{{ _('Ay') }}</th></tr>
+  {% for k, n in (('pe', 'F/K'), ('ps', 'F/S'), ('pfcf', 'F/SNA')) %}{% set b = r.valuation.band_10y[k] %}<tr><td>{{ n }}</td><td class="num">{{ v(b.now) }}</td><td class="num">{{ v(b.min) }}</td><td class="num">{{ v(b.median) }}</td><td class="num">{{ v(b.max) }}</td><td class="num">{{ v(b.percentile, 0) }}</td><td class="num">{{ b.n_months }}</td></tr>{% endfor %}</table></div>
+  {% set d = r.valuation.reverse_dcf %}<p>{% if d.implied_growth_pct is number %}{{ _('Ters DCF: bugünkü fiyat, serbest nakit akışının 10 yıl boyunca yılda {0} büyümesini varsayıyor (iskonto {1}).', pp(d.implied_growth_pct), pp(d.discount_pct, 0)) }}{% else %}{{ d.note }}{% endif %}</p></section>
+
+<section class="panel hsec"><div class="sec-head"><h2>{{ _('Senaryolar (1 yıl)') }}</h2></div>
+  {% if r.scenarios['items'] %}<div class="table-scroll"><table class="compact"><tr><th></th><th class="num">{{ _('Olasılık') }}</th><th class="num">{{ _('Hedef') }}</th><th class="num">{{ _('Getiri') }}</th><th>{{ _('Hikâye ve erken işaret') }}</th></tr>
+  {% for k, n in (('bull', _('Boğa')), ('base', _('Baz')), ('bear', _('Ayı'))) %}{% set s = r.scenarios['items'][k] %}<tr><td><b>{{ n }}</b></td><td class="num">{{ pp(s.probability_pct, 0) }}</td><td class="num">{{ v(s.target, 2) }}</td><td class="num {{ s.return_pct|sgn }}">{{ pp(s.return_pct) }}</td><td>{{ s.story or '—' }}{% if s.early_sign %}<br><span class="muted">{{ s.early_sign }}</span>{% endif %}</td></tr>{% endfor %}</table></div>
+  <p class="stamp">{{ r.scenarios.method }} · {{ r.scenarios.multiple_rule }}<br>{{ r.scenarios.probability_note }}</p>{% else %}<p class="muted">{{ r.scenarios.note }}</p>{% endif %}</section>
+
+<section class="panel hsec"><div class="sec-head"><h2>{{ _('Riskler') }}</h2></div>
+  {% for x in r.risks['items'] %}<p><b>{{ x.title }}</b> — {{ x.text }} {% if x.evidence %}<span class="muted">{{ x.evidence }}</span>{% endif %}</p>{% endfor %}
+  {% for x in r.risks.rule_based %}<div class="result neg" style="margin-bottom:6px">{{ x.text }}</div>{% endfor %}
+  {% if r.risks.pre_mortem %}<h3>{{ _('Bir yıl sonra kötü bittiyse') }}</h3><p>{{ r.risks.pre_mortem }}</p>{% endif %}</section>
+
+{% if r.red_team %}<section class="panel hsec"><div class="sec-head"><h2>{{ _('Kırmızı takım') }}</h2></div>
+  {% for o in r.red_team %}<p><b>{{ o.claim or '—' }}</b><br>{{ o.objection }}<br><span class="muted">{{ _('Cevap') }}{% if o.verdict %} ({{ o.verdict }}){% endif %}: {{ o.answer or _('doğrulanamadı') }}</span></p>{% endfor %}</section>{% endif %}
+
+<section class="panel hsec"><div class="sec-head"><h2>{{ _('İzleme') }}</h2><span class="stamp">{{ r.watch.weinstein.label or r.watch.weinstein.note }}</span></div>
+  {% for l in r.watch.red_lines %}<div>{{ _('Kırmızı çizgi: {0} {1} · uzaklık {2}', l.name, tn(l.level), pp(l.distance_pct)) }}</div>{% endfor %}
+  {% for w in r.watch.board %}<div>{{ dot(w.status) }} {{ w.name }}: {{ v(w.value) }} <span class="muted">({{ _('sarı {0} · kırmızı {1}', tn(w.yellow, 1), tn(w.red, 1)) }})</span></div>{% endfor %}</section>
+
+{% if r.questions %}<section class="panel hsec"><div class="sec-head"><h2>{{ _('Açık sorular') }}</h2></div><ul>{% for q in r.questions %}<li>{{ q }}</li>{% endfor %}</ul></section>{% endif %}
+
+<section class="panel hsec"><div class="sec-head"><h2>{{ _('Kaynaklar ve denetim') }}</h2></div>
+  <p class="small">{% for s in r.sources %}<span class="src">{{ s }}</span> {% endfor %}</p>
+  <p class="muted small">{{ _('Sayı denetimi: {0} metin parçasından {1} tanesi kabul edildi, {2} tanesi reddedildi.', r.audit.checked, r.audit.accepted, r.audit.rejected|length) }} {{ r.note }}</p></section>

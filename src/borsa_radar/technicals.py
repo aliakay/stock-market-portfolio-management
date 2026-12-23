@@ -163,3 +163,43 @@ def trend_label(s: dict) -> str:
     if not s["above200"] and s["above50"]:
         return _tr("Dipten dönüş denemesi")
     return "Düşüş trendi"
+
+
+# ── exit plan (fixed rules, used by exits.py and the decision cards) ─────────
+
+FAR_FROM_HIGH = -25.0    # % below the 52-week high from which the stop is kept tight even above the averages
+CHANDELIER_N, CHANDELIER_K = 22, 3.0
+
+
+def chandelier(bars: list[dict], n: int = CHANDELIER_N, k: float = CHANDELIER_K) -> float | None:
+    """Highest high of the last n sessions minus k × ATR(n): the trailing exit for a long position."""
+    a = atr(bars, n)
+    if a is None or len(bars) < n:
+        return None
+    return max(b["high"] if b["high"] is not None else b["close"] for b in bars[-n:]) - k * a
+
+
+def exit_levels(bars: list[dict]) -> dict | None:
+    """Levels from complete daily bars (oldest first). None with fewer than 60 sessions: a 50-day average needs a slope too."""
+    if len(bars) < 60:
+        return None
+    closes = [b["close"] for b in bars]
+    px, s20, s50, s50_before = closes[-1], sma(closes, 20), sma(closes, 50), sma(closes[:-10], 50)
+    swing = min(b["low"] if b["low"] is not None else b["close"] for b in bars[-20:])
+    hi52 = max(b["high"] if b["high"] is not None else b["close"] for b in bars[-252:])
+    below = [x for x in (s20, swing) if x <= px]
+    return {"as_of": bars[-1]["day"], "price": px, "sma20": s20, "sma50": s50, "slope50_pct": (s50 / s50_before - 1) * 100, "atr22": atr(bars, 22),
+            "swing_low20": swing, "from_hi52_pct": (px / hi52 - 1) * 100, "watch_level": max(below) if below else swing, "break_level": s50,
+            "exit_price": chandelier(bars)}
+
+
+def exit_label(v: dict) -> tuple[str, list[str]]:
+    """(label, rule keys that decided it). hasar: closed below the 50-day average while it falls, or more than one ATR below it.
+    stop_siki: below the 20- or 50-day average, or far from the 52-week high. tut: none of these."""
+    px, below50 = v["price"], v["price"] < v["sma50"]
+    if below50:
+        why = (["below50_falling"] if v["slope50_pct"] <= 0 else []) + (["below50_by_atr"] if v["atr22"] and px < v["sma50"] - v["atr22"] else [])
+        if why:
+            return "hasar", why
+    why = (["below50"] if below50 else []) + (["below20"] if px < v["sma20"] else []) + (["far_from_high"] if v["from_hi52_pct"] <= FAR_FROM_HIGH else [])
+    return ("stop_siki", why) if why else ("tut", [])

@@ -172,7 +172,11 @@ def split_factors(symbol: str) -> list[tuple[str, float]]:
 
 def split_factor_after(symbol: str, day: str, cache: dict | None = None) -> float:
     """Product of split ratios with ex-date after `day` (qty × factor = today's share basis)."""
-    sp = cache.setdefault(symbol, split_factors(symbol)) if cache is not None else split_factors(symbol)
+    sp = cache.get(symbol) if cache is not None else None
+    if sp is None:
+        sp = split_factors(symbol)
+        if cache is not None:
+            cache[symbol] = sp
     f = 1.0
     for d, ratio in sp:
         if d > day:

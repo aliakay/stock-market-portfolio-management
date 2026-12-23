@@ -131,7 +131,7 @@ def set_language(code: str, next: str = "/"):
 # One site: top-level sections, each with its own sub-tabs.
 NAV = [
     (N_("Bugün"), "/", [(N_("Bugün"), "/"), (N_("Karar"), "/karar")]),
-    (N_("Portföy"), "/portfolio", [(N_("Özet"), "/portfolio"), ("Risk", "/portfolio/risk"), (N_("Tez defteri"), "/tez"), (N_("İşlemler"), "/portfolio/trades"),
+    (N_("Portföy"), "/portfolio", [(N_("Özet"), "/portfolio"), ("Risk", "/portfolio/risk"), (N_("Koruma"), "/portfolio/koruma"), (N_("Tez defteri"), "/tez"), (N_("İşlemler"), "/portfolio/trades"),
                               (N_("Kapanan pozisyonlar"), "/portfolio/closed"), (N_("Davranış"), "/portfolio/davranis"),
                               (N_("İşlem öncesi kontrol"), "/portfolio/kontrol"), (N_("Vergi"), "/portfolio/vergi")]),
     (N_("Piyasa"), "/piyasa", [(N_("Rejim & Nabız"), "/piyasa"), (N_("Makro gelişmeler"), "/macro"), (N_("Takvim"), "/calendar")]),
@@ -147,7 +147,7 @@ def _nav_state(path: str) -> tuple[str, list[tuple[str, str]], str]:
     if path.startswith(("/h/", "/s/")):
         sym = path.split("/")[2].upper()
         subs = [("Hisselerim", "/tickers"), (_tr("{0} · Merkez", sym), f"/h/{sym}"), (_tr("{0} · Karne", sym), f"/h/{sym}/karne"),
-                (_tr("{0} · Bilanço", sym), f"/h/{sym}/bilanco")]
+                (_tr("{0} · Bilanço", sym), f"/h/{sym}/bilanco"), (_tr("{0} · Derin rapor", sym), f"/h/{sym}/derin")]
         return "Hisseler", subs, path.rstrip("/")
     if path.startswith("/e/"):
         return "Akış", NAV[5][2], "/akis"
@@ -945,7 +945,7 @@ def healthz():
 # ── plug-in routers: web/routes_<name>.py exposing `router` (APIRouter); loaded if present ──
 import importlib as _importlib  # noqa: E402
 
-for _m in ("behavior", "precheck", "tax", "earnings", "alerts", "karar", "strateji", "fikir", "tarayici"):
+for _m in ("behavior", "precheck", "tax", "earnings", "alerts", "karar", "strateji", "fikir", "tarayici", "derin", "koruma"):
     try:
         app.include_router(_importlib.import_module(f".routes_{_m}", __package__).router)
     except ModuleNotFoundError as _exc:

@@ -72,6 +72,8 @@
   {% if ch.up or ch.down %}<div class="kc-block"><div class="kc-lbl">{{ _('Ne değiştirir?') }}</div>
     {% for x in ch.up or [] %}<div class="small"><span class="pos">▲</span> {{ x.text }}</div>{% endfor %}
     {% for x in ch.down or [] %}<div class="small"><span class="neg">▼</span> {{ x.text }}</div>{% endfor %}</div>{% endif %}
+  {% if c.exit_plan %}{% set X = c.exit_plan %}<div class="kc-block"><div class="kc-lbl">{{ _('Çıkış planı') }}</div>
+    <div class="small">{{ X.label_tr }} · {{ _('izleme {0}$ · kırılma {1}$ · çıkış {2}$', tn(X.watch_level), tn(X.break_level), tn(X.exit_price)) }}{% if X.pnl_at_exit_usd is number %} · {{ _('çıkışta K/Z {0}', X.pnl_at_exit_usd|susd) }}{% endif %} <span class="muted">T {{ X.as_of }}</span></div></div>{% endif %}
   {% if c.next %}<div class="kc-block"><div class="kc-lbl">{{ _('Sıradaki tarihler') }}</div>
     {% for x in c.next %}<div class="small"><b>{{ x.day|trdate }}</b> · {{ x.text }}</div>{% endfor %}</div>{% endif %}
   {% if c.todo %}<div class="kc-block"><div class="kc-lbl">{{ _('Yapılacak') }}</div>

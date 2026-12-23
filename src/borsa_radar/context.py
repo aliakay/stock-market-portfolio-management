@@ -13,6 +13,7 @@ import json
 from datetime import timedelta
 
 from . import config, db, portfolio, prices, scorecard, setups
+from .i18n import render_deep
 from .util import fmt_local, iso, utcnow
 
 
@@ -150,12 +151,44 @@ def youtube_block(days: int = 3) -> list[dict]:
     return youtube.recent(days)
 
 
+def signals_block() -> dict:
+    from . import signals
+    return signals.context_block()
+
+
+def deep_reports_block() -> dict:
+    from . import deep_report
+    return deep_report.context_block()
+
+
+def protect_block() -> dict:
+    from . import protect
+    return protect.context_block()
+
+
+def exits_block() -> dict:
+    from . import exits
+    return exits.context_block()
+
+
+def macro_block() -> dict:
+    from . import macro_dash
+    return macro_dash.context_block()
+
+
+def fairvalue_block() -> dict:
+    from . import fairvalue_board
+    return fairvalue_board.context_block()
+
+
 def snapshot() -> dict:
-    return {"base_url": config.PUBLIC_BASE_URL, "prices_day": (prices.last_update() or {}).get("day"),
+    return {"base_url": config.PUBLIC_BASE_URL, "signals_unread": _safe(signals_block), "prices_day": (prices.last_update() or {}).get("day"),
             "portfolio": portfolio_block(), "regime": regime_block(), "setups": setups_block(),
             "virtual_portfolios": _safe(virtual_block),
             "risk": _safe(risk_block), "theses": _safe(thesis_block), "behavior": _safe(behavior_block), "price_alerts": _safe(alerts_block),
             "karar": _safe(karar_block), "events_24h": events_block(), "calendar_72h": calendar_block(),
+            "deep_reports": _safe(deep_reports_block), "protect": _safe(protect_block), "exits": _safe(exits_block), "macro": _safe(macro_block),
+            "fairvalue": _safe(fairvalue_block),
             "youtube_3d": _safe(youtube_block)}
 
 
@@ -249,4 +282,5 @@ def text(snap: dict | None = None) -> str:
 
 
 def dumps(obj) -> str:
-    return json.dumps(obj, ensure_ascii=False, indent=2, default=str)
+    """JSON text; markers stored by background jobs are turned into finished text (Turkish on the CLI)."""
+    return json.dumps(render_deep(obj), ensure_ascii=False, indent=2, default=str)

@@ -17,6 +17,9 @@ It runs on your own machine. Your trades, keys and database never leave it. The 
 | **Risk** | Beta, correlation clusters, VaR, stress tests (2024 yen unwind, 2025 tariff shock …), concentration warnings (`/risk`) |
 | **Pre-trade check** | Position size from your risk budget, concentration, regime cap, thesis check (`borsa-radar kontrol buy NVDA --amount 1500`) |
 | **Thesis notebook & alerts** | Why you hold it and what would prove you wrong; price alerts (`/tez`, `/alarmlar`) |
+| **Signals** | One table of what crossed a threshold and what changed since the last read (`borsa-radar signals --since last --json --mark-read`), fed by the reports below; JSON first, for an agent to read |
+| **Deep report** | 20 quarters from SEC XBRL, segments, guidance record, 10-year valuation band, reverse DCF, scenarios, a separate red-team pass, watch board; numbers in LLM text are checked against the data (`/h/SYM/derin`, `borsa-radar report SYM --json`) |
+| **Protection, exits, macro, fair value** | Hedge cost with QQQ/SPY options (`protect`, `/portfolio/koruma`), rule-based exit levels per position (`exits`), 8 macro panels with surprises and scenarios (`macro`), valuation and trend quadrants week by week (`fairvalue`); all with `--json` |
 | **Stock screener** | ~4,000 US stocks, 30+ fields incl. beta and correlation with *your* portfolio, presets, saved screens, CSV (`/tarayici`, `borsa-radar tara`) |
 | **Stock hub & scorecard** | Numbers, news, analysts, insiders, options map, fair value (`/h/NVDA`, `/h/NVDA/karne`) |
 | **Market** | Regime, breadth, sector rotation, factors, macro calendar, Fed odds (`/piyasa`, `/calendar`) |

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ _('{0} · Derin rapor', sym) }}{% endblock %}
+{% block content %}
+{% if running %}<meta http-equiv="refresh" content="15">{% endif %}
+{% if msg %}<div class="flash">{{ msg }}</div>{% endif %}
+<form method="post" action="/h/{{ sym }}/derin/yeni" style="float:right">
+  {% if running %}<button disabled>{{ _('Hesaplanıyor…') }}</button>{% else %}<button>{{ _('Raporu yenile') }}</button>{% endif %}
+</form>
+{% if r %}{% include "derin_body.html" %}{% else %}
+<h1>{{ _('{0} · Derin rapor', sym) }}</h1>
+<div class="empty">{{ _('Bu hisse için henüz derin rapor yok.') }}</div>{% endif %}
+{% endblock %}
