@@ -497,6 +497,7 @@ def cmd_alarm(a) -> int:
 
 def cmd_context(a) -> int:
     from . import context
+    from .i18n import render
     if a.symbol:
         data = context.stock(a.symbol)
     else:
@@ -513,6 +514,8 @@ def cmd_context(a) -> int:
         if d["karne"]:
             k = d["karne"]
             print(f"Karne ({k['day']}): {k['overall']}/100 {k['label']} — {k['summary']}")
+            if k["fair_warning"]:
+                print(f"! {render(k['fair_warning'])}")
         for s in d["sections"].values():
             print(f"[{s['title']}] {s['result']}")
         for s in d["setups"]:
@@ -746,7 +749,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     # plug-in commands: cli_ext_<name>.py exposing register(sub); loaded if present
     import importlib
-    for m in ("behavior", "precheck", "tax", "earnings", "peers", "notify", "karar", "lab", "fikir", "tara", "youtube", "signals", "report", "protect", "exits", "macro", "fairvalue"):
+    for m in ("behavior", "precheck", "tax", "earnings", "peers", "notify", "karar", "lab", "fikir", "tara", "youtube", "signals", "report", "protect", "exits", "macro", "fairvalue", "arastirma"):
         try:
             importlib.import_module(f".cli_ext_{m}", __package__).register(sub)
         except ModuleNotFoundError as exc:

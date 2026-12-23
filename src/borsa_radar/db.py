@@ -604,6 +604,38 @@ CREATE TABLE IF NOT EXISTS ideas (
 CREATE INDEX IF NOT EXISTS ix_ideas_run ON ideas(run_id, screen, rank);
 CREATE INDEX IF NOT EXISTS ix_ideas_sym ON ideas(symbol, screen, day);
 
+-- Research list (research_list.py): symbols only looked at. Kept apart from tickers / events / scorecards on purpose, so
+-- nothing here can reach alerts, digests, signals, the watchlist or a portfolio number.
+CREATE TABLE IF NOT EXISTS research_symbols (
+    symbol     TEXT PRIMARY KEY,          -- Yahoo / SEC spelling (BRK-B)
+    name       TEXT,
+    short_name TEXT,
+    cik        INTEGER,
+    added_at   TEXT NOT NULL,
+    updated_at TEXT,                      -- last nightly run that stored a card
+    error      TEXT                       -- what was missing in the last run
+);
+CREATE TABLE IF NOT EXISTS research_cards (
+    symbol     TEXT NOT NULL REFERENCES research_symbols(symbol) ON DELETE CASCADE,
+    as_of      TEXT NOT NULL,             -- price day
+    created_at TEXT NOT NULL,
+    body       TEXT NOT NULL,             -- JSON: scorecard + trend
+    PRIMARY KEY (symbol, as_of)
+);
+CREATE TABLE IF NOT EXISTS research_events (
+    symbol       TEXT NOT NULL REFERENCES research_symbols(symbol) ON DELETE CASCADE,
+    key          TEXT NOT NULL,
+    type         TEXT NOT NULL,           -- filing | rating | news
+    source       TEXT,
+    title        TEXT NOT NULL,
+    url          TEXT,
+    published_at TEXT NOT NULL,           -- UTC ISO
+    importance   INTEGER NOT NULL,        -- 1..5, rules only
+    direction    INTEGER,
+    why          TEXT,                    -- the rule behind the importance
+    PRIMARY KEY (symbol, key)
+);
+
 -- one row per condition that crossed a threshold (signals.py)
 CREATE TABLE IF NOT EXISTS signals (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,

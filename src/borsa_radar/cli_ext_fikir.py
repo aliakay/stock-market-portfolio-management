@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import sys
 
-from .util import tr_n
+from .i18n import render
+from .util import fmt_local, tr_n
 
 
 def cmd_fikir(args) -> int:
@@ -12,8 +13,8 @@ def cmd_fikir(args) -> int:
     what = args.what or "show"
     if what == "sec":
         r = frames.refresh(progress=lambda k, n: print(f"  {k}/{n}", file=sys.stderr, flush=True))
-        print(f"SEC frames: {r['jobs']} çağrı, {r['fetched']} yeni")
-        return 0
+        print(f"SEC frames: {r['jobs']} çağrı, {r['fetched']} yeni" + (f", {r['failed']} başarısız ({r['error']})" if r["failed"] else ""))
+        return 1 if r["failed"] else 0
     if what == "backtest":
         r = ideas.backtest()
         for code, (title, _) in ideas.SCREENS.items():
@@ -24,12 +25,19 @@ def cmd_fikir(args) -> int:
                           f"S&P'yi yenen %{tr_n(s['beat_spy'], 0)}")
         return 0
     if what == "run":
-        r = ideas.run(progress=lambda m: print(f"  {m}", file=sys.stderr, flush=True), refresh=not args.no_refresh)
+        try:
+            r = ideas.run(progress=lambda m: print(f"  {m}", file=sys.stderr, flush=True), refresh=not args.no_refresh)
+        except ideas.ScanError as exc:
+            print(f"✗ Tarama kaydedilmedi, son iyi liste duruyor: {exc}", file=sys.stderr)
+            return 1
     else:
         r = ideas.latest()
         if not r:
             print("Henüz tarama yok: borsa-radar fikir run")
             return 0
+    pr = ideas.problem()
+    if pr:
+        print(f"! {fmt_local(pr['at'])}: {render(pr['message'])}")
     print(f"{r['day']} · {r['universe']} şirket · aday {r['candidates']}")
     for code, (title, _) in ideas.SCREENS.items():
         rs = [x for x in r["lists"].get(code, []) if x.get("shown", 1)][:args.n]

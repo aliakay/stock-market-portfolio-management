@@ -11,6 +11,7 @@
 </div>
 {% if running %}<meta http-equiv="refresh" content="15">{% endif %}
 {% if msg %}<div class="flash">{{ msg }}</div>{% endif %}
+{% if problem and not running %}<div class="flash err"><b>{{ _('Son tarama sorunlu') }}</b> ({{ problem.at|local }}): {{ problem.message }}{% if run %} {{ _('Aşağıdaki liste {0} tarihli son iyi taramadır.', run.day|trdate) }}{% endif %}</div>{% endif %}
 
 {% if not run %}
 <div class="panel empty-state"><h3>{{ _('Henüz tarama yok') }}</h3><p class="muted">{{ _('"Yeniden tara" düğmesi ya da sunucuda') }} <code>{{ _('borsa-radar fikir run') }}</code>{{ _('. İlk tarama SEC verisini indirdiği için birkaç dakika sürer.') }}</p></div>

@@ -123,3 +123,123 @@ def test_page_empty_and_with_run(tmp_path, monkeypatch):
     t = c.get("/fikirler").text
     assert "NARR" in t and "Narrow wins contract" in t and "~1 çeyrekte başa baş" in t and "içeriden alım" in t
     assert "Fikir listesi" in c.get("/tickers").text
+
+
+# ── a failing SEC fetch must not empty the list (28 Nov – 19 Dec 2026: a non-ASCII letter in SEC_USER_AGENT) ──
+
+N_CO = 1200
+
+
+@pytest.fixture
+def scan_env(tmp_path, monkeypatch):
+    """Temporary radar.db and frames.db with N_CO profitable, accelerating companies for every quarter; Yahoo is faked."""
+    from borsa_radar import db, prices
+    for k, v in (("DB_PATH", "t.db"), ("DATA_DIR", ""), ("REPORTS_DIR", "r"), ("BACKUP_DIR", "b")):
+        monkeypatch.setattr(f"borsa_radar.config.{k}", tmp_path / v)
+    monkeypatch.setattr(frames, "PATH", tmp_path / "frames.db")
+    db.init()
+    qs, _, _ = frames.periods()
+    c = frames._conn()
+    c.execute("BEGIN")
+    for j, q in enumerate(qs):
+        for item, con, val in (("net_income", "NetIncomeLoss", 10e6 * 1.1 ** j), ("revenue", "Revenues", 50e6 * (1.05 + j / 1000) ** j)):
+            c.executemany("INSERT INTO facts VALUES (?,?,?,?,?,?,?)", [(item, con, q, k, None, None, val) for k in range(1, N_CO + 1)])
+    c.executemany("INSERT INTO names VALUES (?,?,?)", [(k, f"T{k}", f"Company {k}") for k in range(1, N_CO + 1)])
+    c.execute("COMMIT")
+    c.close()
+    bars = [{"day": f"d{k}", "close": 50.0, "volume": 1e6} for k in range(80)]
+    monkeypatch.setattr(prices, "refresh", lambda *a, **k: {})
+    monkeypatch.setattr(prices, "bars", lambda *a, **k: bars)
+    return monkeypatch
+
+
+def _rows() -> int:
+    c = frames._conn()
+    try:
+        return c.execute("SELECT COUNT(*) FROM facts").fetchone()[0]
+    finally:
+        c.close()
+
+
+def _broken_header(*a, **k):
+    "Işık".encode("ascii")            # what httpx did with the user agent
+
+
+def test_failed_sec_calls_keep_the_stored_frames_and_are_tried_again(scan_env):
+    from borsa_radar.collectors import sec
+    before = _rows()
+    scan_env.setattr(sec, "_get", _broken_header)
+    r = frames.refresh()
+    assert r["failed"] == r["jobs"] and "ascii" in r["error"]
+    assert _rows() == before
+    c = frames._conn()
+    assert c.execute("SELECT COUNT(*) FROM fetched").fetchone()[0] == 0      # not marked as read: the next run asks again
+    c.close()
+
+
+def test_a_shrunken_sec_answer_is_a_failure_and_404_is_not(scan_env):
+    import httpx
+    from borsa_radar.collectors import sec
+    before = _rows()
+    req = httpx.Request("GET", "https://data.sec.gov/x")
+
+    def few(url, **k):
+        if "NetIncomeLoss" in url:
+            return httpx.Response(200, json={"data": [{"cik": 1, "val": 5}]}, request=req)
+        r = httpx.Response(404, request=req)
+        r.raise_for_status()
+    scan_env.setattr(sec, "_get", few)
+    r = frames.refresh()
+    assert r["failed"] > 0 and _rows() == before + 1 * len(frames.periods()[1])    # only the annual frames, empty until now, took the row
+
+
+def test_scan_survives_a_dead_sec_with_the_stored_data_and_says_so(scan_env):
+    from borsa_radar.collectors import sec
+    scan_env.setattr(sec, "_get", _broken_header)
+    r = ideas.run(enrich=False)
+    assert r["universe"] == N_CO and r["counts"]["hizlanan"] == N_CO
+    assert "eski SEC verisi" in ideas.problem()["message"]
+
+
+def test_scan_that_sees_too_few_companies_keeps_the_last_good_list(scan_env, caplog):
+    from fastapi.testclient import TestClient
+    from borsa_radar import cli, db
+    from borsa_radar.web.app import app
+    ideas.run(enrich=False, refresh=False)
+    good = ideas.latest()
+    assert ideas.problem() is None
+    c = frames._conn()
+    c.execute("DELETE FROM facts WHERE period IN (SELECT DISTINCT period FROM facts ORDER BY period DESC LIMIT 5)")   # the state of 28 November
+    c.close()
+    with pytest.raises(ideas.ScanError, match="yalnız 0 şirket"):
+        ideas.run(enrich=False, refresh=False)
+    assert db.query_one("SELECT COUNT(*) n FROM idea_runs")["n"] == 1
+    assert ideas.latest() == good and good["universe"] == N_CO
+    assert "ideas scan rejected" in caplog.text
+    page = TestClient(app).get("/fikirler").text
+    assert "Son tarama sorunlu" in page and "yalnız 0 şirket" in page and "T1<" in page
+    assert cli.main(["fikir", "run", "--no-refresh"]) == 1
+
+
+def test_scan_without_prices_is_rejected_too(scan_env):
+    from borsa_radar import prices
+    scan_env.setattr(prices, "bars", lambda *a, **k: [])
+    with pytest.raises(ideas.ScanError, match="fiyatı alınabildi"):
+        ideas.run(enrich=False, refresh=False)
+    assert ideas.latest() is None
+
+
+def test_empty_runs_stored_before_the_check_are_skipped(scan_env):
+    import json
+    from borsa_radar import db
+    ideas.run(enrich=False, refresh=False)
+    db.execute("INSERT INTO idea_runs(created_at, day, body) VALUES (?,?,?)",
+               ("2026-12-19T08:30:34+00:00", "2026-12-19", json.dumps({"day": "2026-12-19", "universe": 0, "candidates": 0, "counts": {}})))
+    assert ideas.latest()["universe"] == N_CO
+    assert "yalnız 0 şirket" in ideas.problem()["message"]
+
+
+def test_sec_user_agent_is_always_ascii():
+    from borsa_radar import config
+    assert config.ascii_header("Işık Çağrı x@example.com") == "Isik Cagri x@example.com"
+    assert config.SEC_USER_AGENT.isascii()

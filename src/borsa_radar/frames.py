@@ -18,6 +18,7 @@ import sqlite3
 import time
 from datetime import date, timedelta
 
+import httpx
 import numpy as np
 
 from . import config
@@ -25,6 +26,7 @@ from . import config
 log = logging.getLogger(__name__)
 PATH = config.DATA_DIR / "frames.db"
 FIRST_YEAR = 2018
+SHRINK_MIN_ROWS, SHRINK_KEEP = 50, 0.5      # an answer with under half of the stored companies is a fault, not news
 
 FLOW = {
     "revenue": ["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "RevenueFromContractWithCustomerIncludingAssessedTax",
@@ -72,7 +74,13 @@ def periods(today: date | None = None) -> tuple[list[str], list[str], list[str]]
     return qs, ann, inst
 
 
+class FetchFailed(RuntimeError):
+    """A frame could not be read. The rows already stored stay, and the next refresh tries again."""
+
+
 def _fetch(c: sqlite3.Connection, item: str, tax: str, concept: str, unit: str, period: str, max_age_h: float) -> int:
+    """Rows stored (-1 = the copy on disk is recent enough). Raises FetchFailed without touching the stored rows when SEC
+    does not answer, or answers with far fewer companies than are already stored."""
     from .collectors.sec import _get
     url = f"https://data.sec.gov/api/xbrl/frames/{tax}/{concept}/{unit}/{period}.json"
     row = c.execute("SELECT at FROM fetched WHERE url = ?", (url,)).fetchone()
@@ -80,11 +88,16 @@ def _fetch(c: sqlite3.Connection, item: str, tax: str, concept: str, unit: str, 
         return -1
     try:
         data = _get(url).json().get("data") or []
-    except Exception as exc:  # noqa: BLE001 - 404 = nobody filed this concept for this period
-        if "404" not in str(exc):
-            log.warning("frames %s failed: %s", url, exc)
-        data = []
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code != 404:
+            raise FetchFailed(f"HTTP {exc.response.status_code}") from exc
+        data = []                       # 404 = nobody filed this concept for this period
+    except Exception as exc:  # noqa: BLE001 - network, TLS, bad header, bad JSON
+        raise FetchFailed(str(exc)[:200] or type(exc).__name__) from exc
     rows = [(item, concept, period, int(d["cik"]), d.get("start"), d.get("end"), float(d["val"])) for d in data if d.get("val") is not None]
+    had = c.execute("SELECT COUNT(*) FROM facts WHERE item = ? AND concept = ? AND period = ?", (item, concept, period)).fetchone()[0]
+    if had >= SHRINK_MIN_ROWS and len(rows) < had * SHRINK_KEEP:
+        raise FetchFailed(f"{len(rows)} rows instead of about {had}")
     c.execute("BEGIN")
     c.execute("DELETE FROM facts WHERE item = ? AND concept = ? AND period = ?", (item, concept, period))
     c.executemany("INSERT OR REPLACE INTO facts VALUES (?,?,?,?,?,?,?)", rows)
@@ -95,7 +108,8 @@ def _fetch(c: sqlite3.Connection, item: str, tax: str, concept: str, unit: str, 
 
 def refresh(progress=None) -> dict:
     """Fetch every frame not fetched yet. Old periods are fetched once (refetched after 60 days for late filers and
-    restatements); the last five quarters and the last two years are refetched after 20 hours."""
+    restatements); the last five quarters and the last two years are refetched after 20 hours.
+    A failed call keeps the stored rows; `failed` counts them and `error` is the first reason."""
     from .collectors.sec import _get
     c = _conn()
     qs, ann, inst = periods()
@@ -107,10 +121,13 @@ def refresh(progress=None) -> dict:
     for item, (tax, concepts, unit) in INSTANT.items():
         for con in concepts:
             jobs += [(item, tax, con, unit, p) for p in inst]
-    n_new = 0
+    n_new, failed, error = 0, 0, None
     for k, (item, tax, con, unit, p) in enumerate(jobs):
-        got = _fetch(c, item, tax, con, unit, p, 20 if p in recent else 24 * 60)
-        n_new += got > 0
+        try:
+            n_new += _fetch(c, item, tax, con, unit, p, 20 if p in recent else 24 * 60) > 0
+        except FetchFailed as exc:
+            log.warning("frames %s %s failed, stored rows kept: %s", con, p, exc)
+            failed, error = failed + 1, error or str(exc)
         if progress and k % 25 == 0:
             progress(k, len(jobs))
     try:
@@ -128,7 +145,7 @@ def refresh(progress=None) -> dict:
     except Exception as exc:  # noqa: BLE001
         log.warning("SEC ticker map failed: %s", exc)
     c.close()
-    return {"jobs": len(jobs), "fetched": n_new}
+    return {"jobs": len(jobs), "fetched": n_new, "failed": failed, "error": error}
 
 
 # ── panel: companies × calendar quarters ──────────────────
