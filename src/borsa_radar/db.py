@@ -623,6 +623,19 @@ CREATE TABLE IF NOT EXISTS protect_history (
     body        TEXT NOT NULL              -- JSON
 );
 
+-- exit plan label per position and day (exits.py)
+CREATE TABLE IF NOT EXISTS label_history (
+    symbol      TEXT NOT NULL,
+    day         TEXT NOT NULL,
+    label       TEXT NOT NULL,             -- tut | stop_siki | hasar
+    close       REAL NOT NULL,
+    watch_level REAL,
+    break_level REAL,
+    exit_price  REAL,
+    body        TEXT NOT NULL,             -- JSON
+    PRIMARY KEY (symbol, day)
+);
+
 -- FRED / Yahoo / Atlanta Fed series behind the macro panels (raw values as published)
 CREATE TABLE IF NOT EXISTS macro_series (
     series     TEXT NOT NULL,

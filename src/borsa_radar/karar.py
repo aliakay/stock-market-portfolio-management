@@ -946,6 +946,9 @@ def _load(r) -> dict:
     d.update({k: r[k] for k in _COLS})
     d.update(symbol=r["symbol"], as_of=r["as_of"], price=r["price"], stance=r["stance"], fingerprint=r["fingerprint"])
     d.update(_stance(r["stance"]) if r["stance"] in STANCES else {})
+    if d.get("position"):
+        from . import exits
+        d["exit_plan"] = exits.latest(d["symbol"])     # nightly exit levels (exits.py); None until the first run
     return d
 
 
@@ -1043,6 +1046,7 @@ def brief(card: dict | None) -> dict | None:
             "next": card.get("next", [])[:3], "todo": [x["text"] for x in card.get("todo", [])[:3]],
             "weight_pct": None if pos.get("weight") is None else round(pos["weight"], 1),
             "unreal_pct": None if pos.get("unreal_pct") is None else round(pos["unreal_pct"], 1),
+            "exit_plan": card.get("exit_plan"),
             "note": _tr("Kural tabanlı durum etiketi; alım/satım önerisi değildir.")}
 
 

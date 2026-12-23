@@ -88,6 +88,13 @@ def sync(kind: str, found: list[dict], checked: set[tuple[str, str]] | None = No
     return out
 
 
+def drop_symbols(kind: str, keep) -> int:
+    """Resolve the open signals of stocks that are no longer followed (e.g. the position was closed)."""
+    keep = {s.upper() for s in keep} | {""}
+    return sum(resolve(kind, r["symbol"], r["key"]) for r in db.query("SELECT symbol, key FROM signals WHERE kind = ? AND state != 'resolved'", (kind,))
+               if r["symbol"] not in keep)
+
+
 def load(r) -> dict:
     d = dict(r)
     d["symbol"] = d["symbol"] or None

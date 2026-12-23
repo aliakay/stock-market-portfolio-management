@@ -814,11 +814,7 @@ def run(symbols: list[str], use_llm: bool = True) -> dict:
         except Exception:  # noqa: BLE001 - one stock must not stop the others
             log.exception("deep report %s failed", s)
             failed.append(s)
-    # stocks that left the portfolio: their signals are over
-    gone = {r["symbol"] for r in db.query("SELECT DISTINCT symbol FROM signals WHERE kind = ? AND state != 'resolved'", (KIND,))} - set(held()) - set(symbols)
-    for r in db.query("SELECT symbol, key FROM signals WHERE kind = ? AND state != 'resolved'", (KIND,)):
-        if r["symbol"] in gone:
-            signals.resolve(KIND, r["symbol"], r["key"])
+    signals.drop_symbols(KIND, {*held(), *symbols})
     return {"done": done, "failed": failed}
 
 
