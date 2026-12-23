@@ -98,6 +98,31 @@ uv run borsa-radar portfolio
 
 Or upload the file on **Portfolio → Trades** (**Portföy → İşlemler** in Turkish, `/portfolio/trades`). Importing the same file again is safe: rows already imported are skipped.
 
+## Separate and virtual portfolios
+
+Sub-portfolios (P1, P2 …) are parts of your real total. A *separate* portfolio is not: it keeps its own journal, and nothing in it reaches your real total, return, risk, tax, behavior page, watchlist, thesis notebook or alerts. It is either `real` or `virtual` (paper money, always labelled). Pick or add one at the top of the Portfolio page, or:
+
+```bash
+uv run borsa-radar portfolios add CLAUDE "Claude (sanal)"        # --kind real, --currency EUR, --cash 1000
+uv run borsa-radar portfolios import journal.jsonl               # or: ... import - < journal.jsonl ; --dry-run checks only
+uv run borsa-radar portfolios trade CLAUDE buy MSFT 0.5 400 --price-source "Yahoo" --reason "…" --horizon "6 months" --invalidation "…" --confidence medium
+uv run borsa-radar portfolios show CLAUDE --json                 # also: list, archive
+```
+
+These commands only record trades. The app has no broker connection and sends no orders.
+
+The journal is JSONL, one object per line. Every line has `id`, `ts` (ISO date and time, UTC), `type` and `portfolio`:
+
+| type | other fields |
+|---|---|
+| `deposit` | `amount`, `currency` |
+| `buy`, `sell` | `symbol` (Yahoo), `qty`, `price`, `fee`, `currency`, `price_source`, `reason`, `sources`, `horizon`, `invalidation`, `confidence` (`low`, `medium`, `high`). The last four are optional on a `sell` |
+| `benchmark` | `symbol` (`SPY`), `qty`, `price`, `fee`, `price_source`: what the same money bought of SPY. Without such a line, each deposit is put into SPY at that day's close |
+| `postmortem` | `ref` (id of a trade), `verdict` (`decision`, `market`, `luck`), `note` |
+| `correction` | `ref`, `note` and the corrected fields; the original line stays visible (`id`, `ts` and `type` cannot be corrected) |
+
+An `id` already stored is skipped; the same `id` with different content is rejected, as is any line that is incomplete, spends more cash than there is or sells more than is held. Rejected lines are listed with the reason (exit code 2) and the other lines still go in. If the journal has its own `deposit` line, create the portfolio without `--cash`.
+
 ## Language
 
 The web UI speaks English and Turkish. Turkish is the default; click **EN** (or **TR**) at the right end of the top bar to switch. The choice is kept in a `lang` cookie for a year, and every page follows it: labels, explanations, generated sentences (regime summaries, setup reasons, scorecards, feed headlines …), number formats (`1,234.50` / `1.234,50`) and dates (`4 Nov` / `4 Kas`).

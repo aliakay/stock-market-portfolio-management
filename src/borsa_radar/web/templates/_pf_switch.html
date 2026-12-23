@@ -1,0 +1,17 @@
+<div class="pf-switch">
+  <nav class="pf-tabs" aria-label="{{ _('Portföy seç') }}">
+    {% for p in pfs %}<a href="{{ '/portfolio' if p.is_main else '/portfolio/p/' ~ p.code }}" class="{{ 'active' if p.code == pf_active }}" {% if p.code == pf_active %}aria-current="page"{% endif %}>{{ p.name }}{% if p.kind == 'virtual' %} <span class="badge vbadge">{{ _('Sanal') }}</span>{% endif %}</a>{% endfor %}
+  </nav>
+  <details class="pf-new">
+    <summary>{{ _('+ Yeni portföy ekle') }}</summary>
+    <form method="post" action="/portfolio/p/add" class="form-grid panel">
+      <label>{{ _('Ad') }}<input name="name" required maxlength="60" placeholder="Claude (sanal)"></label>
+      <label>{{ _('Kısa kod') }}<input name="code" required pattern="[A-Za-z0-9]{2,12}" maxlength="12" placeholder="CLAUDE" title="{{ _('2-12 harf ya da rakam') }}"></label>
+      <label>{{ _('Tür') }}<select name="kind"><option value="virtual">{{ _('Sanal (gerçek para değil)') }}</option><option value="real">{{ _('Gerçek para') }}</option></select></label>
+      <label>{{ _('Başlangıç nakdi') }}<input name="cash" type="number" step="any" min="0" value="0"></label>
+      <label>{{ _('Para birimi') }}<input name="currency" value="USD" required pattern="[A-Za-z]{3}" maxlength="3"></label>
+      <div class="wide"><button>{{ _('Portföyü oluştur') }}</button>
+        <p class="muted small">{{ _('Ayrı portföy kendi defterini tutar; ana portföyün toplamına, getirisine, riskine ve vergisine girmez. İçe aktaracağın defterde para yatırma satırı varsa başlangıç nakdini 0 bırak.') }}</p></div>
+    </form>
+  </details>
+</div>

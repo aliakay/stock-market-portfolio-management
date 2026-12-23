@@ -314,6 +314,30 @@ CREATE TABLE IF NOT EXISTS cash_flows (
 );
 CREATE INDEX IF NOT EXISTS ix_cash_ts ON cash_flows(ts);
 
+-- Separate portfolios (portfolios.py). The main one (is_main = 1) is the ledger above; every other one keeps its own
+-- append-only journal here, so nothing that reads trades / cash_flows can ever see it.
+CREATE TABLE IF NOT EXISTS portfolios (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    code       TEXT NOT NULL UNIQUE,
+    name       TEXT NOT NULL,
+    kind       TEXT NOT NULL CHECK (kind IN ('real', 'virtual')),
+    currency   TEXT NOT NULL DEFAULT 'USD',
+    is_main    INTEGER NOT NULL DEFAULT 0,
+    archived   INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS portfolio_entries (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    portfolio_id INTEGER NOT NULL REFERENCES portfolios(id),
+    ext_id       TEXT NOT NULL,         -- the line's own id: importing it twice does nothing
+    ts           TEXT NOT NULL,         -- UTC ISO
+    type         TEXT NOT NULL,         -- deposit | buy | sell | benchmark | postmortem | correction
+    body         TEXT NOT NULL,         -- JSON, validated by portfolios.clean()
+    source       TEXT NOT NULL,         -- manual | jsonl
+    created_at   TEXT NOT NULL,
+    UNIQUE(portfolio_id, ext_id)
+);
+
 -- Raw API responses (FMP / Yahoo) with fetch time; engines stamp their numbers with it
 CREATE TABLE IF NOT EXISTS api_cache (
     key        TEXT PRIMARY KEY,
@@ -641,6 +665,9 @@ def init() -> None:
             for i, (code, name, color) in enumerate(config.DEFAULT_SUBPORTFOLIOS):
                 c.execute("INSERT INTO subportfolios(code, name, color, sort, created_at) VALUES (?,?,?,?,?)",
                           (code, name, color, i, utcnow_iso()))
+        if not c.execute("SELECT 1 FROM portfolios WHERE is_main = 1").fetchone():
+            c.execute("INSERT INTO portfolios(code, name, kind, is_main, created_at) VALUES (?,?,'real',1,?)",
+                      (*config.MAIN_PORTFOLIO, utcnow_iso()))
 
 
 def query(sql: str, params: Iterable[Any] = ()) -> list[sqlite3.Row]:

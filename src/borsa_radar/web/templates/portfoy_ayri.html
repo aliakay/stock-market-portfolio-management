@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% macro corrections(e) %}{% for c in e.corrections %}
+<div class="small warn">{{ _('Düzeltildi ({0}): {1}', c.ts | nyday | trdate, c.note) }}
+  <span class="muted">{% for x in c.changes %}{{ x.field }}: {{ x.old if x.old is not none else '—' }} → {{ x.new }}{% if not loop.last %} · {% endif %}{% endfor %}</span></div>
+{% endfor %}{% endmacro %}
+{% block title %}{{ r.name }} · Borsa Radar{% endblock %}
+{% block content %}
+{% if r.virtual %}<div class="vbar" role="note">⚠ {{ _('Sanal, gerçek para değil') }}</div>{% endif %}
+{% if msg %}<div class="flash">{{ msg }}</div>{% endif %}
+{% if err %}<div class="flash err">{{ err }}</div>{% endif %}
+{% set pf_active = r.code %}{% include "_pf_switch.html" %}
+
+<div class="pf-head">
+  <div>
+    <h1>{{ r.name }}{% if r.archived %} <span class="badge">{{ _('arşiv') }}</span>{% endif %}</h1>
+    <p class="lede muted">{{ _('Ayrı portföy: ana portföyün hiçbir rakamına girmez. Buradan emir gönderilmez.') }}</p>
+  </div>
+  <div class="stamp">
+    {{ _('Fiyat: Yahoo günlük kapanış · son gün') }} <b>{{ r.as_of | trdate if r.as_of else '—' }}</b>
+    {% if updated %} {{ _('· güncellendi {0}', updated.updated_at | ago) }}{% endif %}
+    <form method="post" action="/portfolio/p/{{ r.code }}/refresh" class="inline"><button class="secondary sm">{{ _('↻ Yenile') }}</button></form>
+  </div>
+</div>
+
+{% if not r.as_of %}
+<div class="panel empty-state">
+  <h3>{{ _('Bu portföyün defteri boş') }}</h3>
+  <p>{{ _('İşlemler komut satırından eklenir:') }}</p>
+  <pre>borsa-radar portfolios import {{ _('defter.jsonl') }}
+borsa-radar portfolios trade {{ r.code }} buy …</pre>
+</div>
+{% else %}
+{% set b = r.benchmark %}
+<section class="hero">
+  <div class="hero-main">
+    <div class="lbl">{{ _('Değer') }}</div>
+    <div class="big">{{ m(r.value) }}</div>
+    <div class="today {{ r.pnl | sgn }}"><span class="lbl">{{ _('Başından beri') }}</span> <b>{{ m(r.pnl, True) }}</b> · <b>{{ r.pct | pct }}</b></div>
+    <div class="muted small facts">{{ _('Yatırılan {0}', m(r.deposits)) }}</div>
+  </div>
+  <div class="tiles">
+    <div class="tile"><div class="lbl">{{ _('Nakit') }}</div><div class="val">{{ m(r.cash) }}</div>
+      <div class="sub muted">{% if r.value > 0 %}{{ _('değerin {0}', pc(r.cash / r.value * 100, 0)) }}{% endif %}</div></div>
+    <div class="tile"><div class="lbl">{{ _("Aynı para SPY'de") }}</div><div class="val">{{ m(b.value) if b else '—' }}</div>
+      <div class="sub {{ b.pct | sgn if b }}">{% if b %}{{ b.pct | pct }}{% else %}<span class="muted">{{ _('SPY fiyatı yok') }}</span>{% endif %}</div></div>
+    <div class="tile"><div class="lbl">{{ _("SPY'ye göre fark") }}</div><div class="val {{ b.diff | sgn if b }}">{{ m(b.diff, True) if b else '—' }}</div>
+      <div class="sub {{ b.diff_pct | sgn if b }}">{% if b %}{{ _('{0} puan', '%+.2f' % b.diff_pct) }}{% endif %}</div></div>
+    <div class="tile"><div class="lbl">{{ _('Son gün') }}</div><div class="val {{ r.day.pct | sgn if r.day }}">{{ r.day.pct | pct if r.day else '—' }}</div>
+      <div class="sub {{ r.day.pnl | sgn if r.day }}">{{ m(r.day.pnl, True) if r.day }}</div></div>
+    <div class="tile"><div class="lbl">{{ _('Gerçekleşen K/Z') }}</div><div class="val {{ r.realized | sgn }}">{{ m(r.realized, True) }}</div><div class="sub muted">{{ _('satışlardan') }}</div></div>
+    <div class="tile"><div class="lbl">{{ _('Zirveden uzaklık') }}</div><div class="val {{ r.drawdown_pct | sgn }}">{{ r.drawdown_pct | pct }}</div></div>
+  </div>
+</section>
+
+<section class="panel pf-sec">
+  <h3 class="ph">{{ _('Getiri · SPY ile kıyas') }}</h3>
+  {% if r.chart.portfolio | length > 1 %}<div id="vchart" class="pchart"></div>
+  {% else %}<p class="muted">{{ _('Grafik ikinci işlem gününün kapanışından sonra çizilir.') }}</p>{% endif %}
+  <div class="legend small"><span class="sw" style="background:#58a6ff"></span>{{ r.name }} <span class="sw" style="background:#d29922"></span>SPY</div>
+  <p class="muted small">{% if b and b.mode == 'journal' %}{{ _('Kıyas defterdeki SPY alımıyla hesaplanır (fiyat kaynağı: {0}).', b.price_sources | join(', ')) }}
+    {% elif b %}{{ _("Kıyas: yatırılan para, yatırıldığı günün kapanışından SPY'ye konmuş sayılır.") }}{% endif %}
+    {{ _('Temettüler iki tarafta da hesaba katılmaz. Grafik para giriş çıkışından arındırılmış (zaman ağırlıklı) getiridir.') }}
+    {% if b and b.uninvested | abs > r.deposits * 0.01 %}<br><span class="warn">{{ _('Kıyasta SPY alımı ile yatırılan para arasında {0} fark var.', m(b.uninvested)) }}</span>{% endif %}</p>
+</section>
+
+<section class="panel pf-sec">
+  <h3 class="ph">{{ _('Pozisyonlar') }}</h3>
+  {% if r.positions %}
+  <div class="table-scroll"><table class="postable vpos">
+    <tr><th>{{ _('Sembol') }}</th><th class="num">{{ _('Değer') }}</th><th class="num">K/Z %</th><th class="num">{{ _('Ağırlık') }}</th><th class="num">{{ _('Adet') }}</th>
+      <th class="num">{{ _('Ort. maliyet') }}</th><th class="num">{{ _('Fiyat') }}</th><th class="num">{{ _('Gün') }}</th></tr>
+    {% for p in r.positions %}
+    <tr><td><a href="/h/{{ p.symbol }}"><b>{{ p.symbol }}</b></a>{% if p.stale %} <span class="badge warn" title="{{ _('Kapanış fiyatı yok; son işlem fiyatı kullanıldı') }}">{{ _('fiyat yok') }}</span>{% endif %}</td>
+      <td class="num">{{ m(p.value) }}</td><td class="num {{ p.unreal_pct | sgn }}">{{ p.unreal_pct | pct }}</td>
+      <td class="num">{{ '%.1f' % p.weight if p.weight is not none else '—' }}%</td><td class="num">{{ p.qty | qty }}</td>
+      <td class="num">{{ '{:,.2f}'.format(p.avg) }}</td><td class="num">{{ '{:,.2f}'.format(p.price) }}</td><td class="num {{ p.day_pct | sgn }}">{{ p.day_pct | pct }}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% else %}<p class="muted">{{ _('Açık pozisyon yok. Nakit {0}.', m(r.cash)) }}</p>{% endif %}
+</section>
+
+<h2>{{ _('İşlemler') }} ({{ r.trades | length }})</h2>
+{% for t in r.trades %}
+<article class="card vtrade {{ 'pos' if t.type == 'buy' else 'neg' }}">
+  <div class="meta"><span>{{ t.ts | local('%d.%m.%Y %H:%M') }}</span>{% if t.confidence %}<span class="badge">{{ _('Güven: {0}', _(confidence[t.confidence])) }}</span>{% endif %}</div>
+  <div class="title"><span class="{{ 'pos' if t.type == 'buy' else 'neg' }}">{{ _('ALIM') if t.type == 'buy' else _('SATIŞ') }}</span> <a href="/h/{{ t.symbol }}">{{ t.symbol }}</a>
+    · {{ t.qty | qty }} × {{ '{:,.2f}'.format(t.price) }} = {{ '{:,.2f}'.format(t.amount) }} {{ t.currency }}
+    {% if t.realized is not none %}<span class="{{ t.realized | sgn }}">{{ m(t.realized, True) }} ({{ t.realized_pct | pct }})</span>{% endif %}</div>
+  <dl class="vdl">
+    {% if t.reason %}<dt>{{ _('Gerekçe') }}</dt><dd>{{ t.reason }}</dd>{% endif %}
+    {% if t.horizon %}<dt>{{ _('Yatırım vadesi') }}</dt><dd>{{ t.horizon }}</dd>{% endif %}
+    {% if t.invalidation %}<dt>{{ _('Tezi bozan koşul') }}</dt><dd>{{ t.invalidation }}</dd>{% endif %}
+    {% if t.links %}<dt>{{ _('Kaynaklar') }}</dt><dd>{% for s in t.links %}{% if s.url %}<a href="{{ s.url }}" target="_blank" rel="noopener noreferrer">{{ s.text }}</a>{% else %}{{ s.text }}{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}</dd>{% endif %}
+    <dt>{{ _('Fiyat ve ücret') }}</dt><dd>{{ t.price_source or '—' }} · {{ _('ücret {0}', '%.2f' % t.fee ~ ' ' ~ t.currency) }}</dd>
+  </dl>
+  {{ corrections(t) }}
+  {% for n in t.postmortems %}
+  <div class="vpost"><b>{{ _('Kapanış notu') }}</b> <span class="badge">{{ _('Sonucu belirleyen: {0}', _(verdicts[n.verdict])) }}</span> <span class="muted xs">{{ n.ts | nyday | trdate }}</span>
+    <div>{{ n.note }}</div>{{ corrections(n) }}</div>
+  {% endfor %}
+</article>
+{% else %}<p class="muted">{{ _('Henüz işlem yok.') }}</p>{% endfor %}
+
+{% if r.other %}
+<details class="more pf-sec"><summary>{{ _('Para yatırma ve kıyas kayıtları ({0})', r.other | length) }}</summary>
+  {% for e in r.other %}<div class="cal-item"><span>{{ e.ts | nyday | trdate }} · {{ _('Para yatırma') if e.type == 'deposit' else _('SPY kıyas alımı') }}{{ corrections(e) }}</span>
+    <span>{% if e.type == 'deposit' %}{{ '{:,.2f}'.format(e.amount) }} {{ e.currency }}{% else %}{{ e.qty | qty }} × {{ '{:,.2f}'.format(e.price) }} USD{% endif %}</span></div>{% endfor %}
+</details>
+{% endif %}
+{% if r.warnings %}<div class="flash err small">{% for w in r.warnings %}{{ w }}<br>{% endfor %}</div>{% endif %}
+
+{% if r.chart.portfolio | length > 1 %}
+<script src="/static/lightweight-charts.js"></script>
+<script>
+const el = document.getElementById('vchart');
+const vc = LightweightCharts.createChart(el, {
+  height: 280, layout: { background: { color: '#161b22' }, textColor: '#c9d1d9' },
+  grid: { vertLines: { color: '#21262d' }, horzLines: { color: '#21262d' } },
+  rightPriceScale: { borderColor: '#2a3140' }, timeScale: { borderColor: '#2a3140' },
+  localization: { priceFormatter: v => (v >= 0 ? '+' : '') + v.toFixed(2) + '%' },
+});
+vc.addLineSeries({ color: '#58a6ff', lineWidth: 2, priceLineVisible: false }).setData({{ r.chart.portfolio | tojson }});
+vc.addLineSeries({ color: '#d29922', lineWidth: 2, priceLineVisible: false }).setData({{ r.chart.bench | tojson }});
+new ResizeObserver(() => { vc.applyOptions({ width: el.clientWidth }); vc.timeScale().fitContent(); }).observe(el);
+</script>
+{% endif %}
+{% endif %}
+{% endblock %}

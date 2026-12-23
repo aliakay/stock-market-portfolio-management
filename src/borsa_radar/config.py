@@ -80,6 +80,7 @@ MARKET_INSTRUMENTS = {
 
 # Portfolio: sub-portfolios seeded on first run (renamable in the UI) and benchmarks.
 DEFAULT_SUBPORTFOLIOS = [("P1", N_("Yatırım"), "#3fb950"), ("P2", "Trade", "#58a6ff")]
+MAIN_PORTFOLIO = ("ANA", N_("Ana portföy"))   # the real ledger (P1, P2 …); extra portfolios are kept apart, see portfolios.py
 BENCHMARKS = {"^GSPC": "SPX", "^NDX": "NDX", "^IXIC": "IXIC"}
 CALENDAR_SYMBOL = "SPY"  # its stored bars define the trading-day calendar
 

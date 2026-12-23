@@ -310,3 +310,25 @@ a.kchip:hover { text-decoration: none; filter: brightness(1.2); }
 .kc-stamp { margin-top: 10px; }
 .karar-panel .kc-block { margin-top: 8px; }
 @media (max-width: 640px) { .kc-cols { grid-template-columns: 1fr; } .kc-head { font-size: 14px; } }
+
+/* separate portfolios: switcher, virtual label, journal cards */
+.pf-switch { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+.pf-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.pf-tabs a, .pf-new > summary { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); }
+.pf-tabs a.active { color: var(--text); border-color: var(--accent); font-weight: 600; }
+.pf-new > summary { cursor: pointer; list-style: none; border-style: dashed; }
+.pf-new > summary::-webkit-details-marker { display: none; }
+.pf-new[open] { flex-basis: 100%; } .pf-new[open] > summary { display: inline-block; margin-bottom: 8px; }
+.vbadge { color: #c4b5fd; border-color: #a371f766; }
+.vbar { position: sticky; top: 88px; z-index: 6; font-weight: 600; margin-bottom: 12px; padding: 6px 12px; border-radius: 8px; border: 1px solid #a371f7; background: #241b3a; color: #e2d9ff; font-size: 13px; }
+.pf-sec { margin-bottom: 14px; }
+.card.vtrade { color: var(--text); }
+.vtrade .title a { color: var(--text); }
+.vdl { display: grid; grid-template-columns: 130px 1fr; gap: 3px 12px; margin: 8px 0 0; font-size: 13.5px; }
+.vdl dt { color: var(--muted); } .vdl dd { margin: 0; overflow-wrap: anywhere; }
+.vpost { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--panel2); overflow-wrap: anywhere; }
+.pf-sec .table-scroll { overflow-x: auto; }
+@media (max-width: 640px) {
+  .vdl { grid-template-columns: 1fr; gap: 0; } .vdl dd { margin-bottom: 6px; }
+  .vpos th, .vpos td { white-space: nowrap; }
+}

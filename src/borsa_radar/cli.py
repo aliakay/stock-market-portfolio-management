@@ -739,6 +739,9 @@ def build_parser() -> argparse.ArgumentParser:
     cx.add_argument("--json", action="store_true")
     cx.set_defaults(fn=cmd_context)
 
+    from . import cli_ext_portfolios
+    cli_ext_portfolios.register(sub)
+
     sub.add_parser("test-telegram").set_defaults(fn=cmd_test_telegram)
 
     # plug-in commands: cli_ext_<name>.py exposing register(sub); loaded if present
