@@ -62,7 +62,7 @@ def _safe(name: str, missing: list, fn, *a, default=None):
 
 _YAHOO_ROWS = {
     "quarterly_income_stmt": {"revenue": "Total Revenue", "gross_profit": "Gross Profit", "op_income": "Operating Income",
-                              "net_income": "Net Income", "shares": "Diluted Average Shares", "rnd": "Research And Development"},
+                              "net_income": "Net Income", "shares": "Basic Average Shares", "rnd": "Research And Development"},
     "quarterly_cashflow": {"ocf": "Operating Cash Flow", "capex": "Capital Expenditure", "sbc": "Stock Based Compensation", "fcf": "Free Cash Flow"},
     "quarterly_balance_sheet": {"cash": "Cash And Cash Equivalents", "short_inv": "Other Short Term Investments", "debt_long": "Long Term Debt",
                                 "debt_short": "Current Debt", "equity": "Stockholders Equity"},
@@ -110,8 +110,13 @@ def financials(rows: list[dict], source: str) -> dict:
         out.append({"period_end": r["end"], "revenue": r["revenue"], "revenue_yoy_pct": _r(_pct(r["revenue"], y and y["revenue"])),
                     "gross_margin_pct": _r(_ratio(r["gross_profit"], r["revenue"])), "op_margin_pct": _r(_ratio(r["op_income"], r["revenue"])),
                     "net_income": r["net_income"], "fcf": r["fcf"], "fcf_margin_pct": _r(_ratio(r["fcf"], r["revenue"])),
-                    "cash": r["cash"], "debt": debt(r), "shares": _r(r["shares"], 0), "shares_yoy_pct": _r(_pct(r["shares"], y and y["shares"]))})
+                    "cash": liquid(r), "debt": debt(r), "shares": _r(r["shares"], 0), "shares_yoy_pct": _r(_pct(r["shares"], y and y["shares"]))})
     return {"quarters": out, "n": len(out), "source": source, "ttm": {f: ttm(rows, f) for f in ("revenue", "op_income", "net_income", "fcf", "sbc")}}
+
+
+def liquid(r: dict) -> float | None:
+    """Cash plus short-term investments: the one definition used everywhere in the report."""
+    return r["cash"] + (r["short_inv"] or 0) if _n(r.get("cash")) else None
 
 
 def debt(r: dict) -> float | None:
@@ -125,7 +130,7 @@ def quality(rows: list[dict], financial: bool) -> dict:
         return {"metrics": {}, "missing": [_tr("çeyreklik tablolar")]}
     rev, prev = ttm(rows, "revenue"), ttm(rows, "revenue", 4)
     last, y = rows[0], year_ago(rows, 0)
-    d, cash = debt(last), (last["cash"] or 0) + (last["short_inv"] or 0) if _n(last["cash"]) else None
+    d, cash = debt(last), liquid(last)
     fcf = None if financial else ttm(rows, "fcf")
     m = {
         "gross_margin_ttm_pct": _r(_ratio(ttm(rows, "gross_profit"), rev)), "gross_margin_prev_pct": _r(_ratio(ttm(rows, "gross_profit", 4), prev)),
@@ -165,9 +170,10 @@ def percentile(xs: list[float], v: float) -> float:
     return sum(x <= v for x in xs) / len(xs) * 100
 
 
-def valuation_band(rows: list[dict], months: list, price: float | None) -> dict:
+def valuation_band(rows: list[dict], months: list, mcap: float | None) -> dict:
     """Month-end P/E, P/S and P/FCF over up to ten years. A quarter counts from the day it was filed (or 60 days
-    after its end), so no month uses results nobody knew yet."""
+    after its end), so no month uses results nobody knew yet. History uses the quarter's average share count, today the
+    current market value."""
     asc = sorted(range(len(rows)), key=lambda i: rows[i]["end"])
     known = [(rows[i]["filed"] if rows[i]["filed"] and rows[i]["filed"] <= (date.fromisoformat(rows[i]["end"]) + timedelta(days=120)).isoformat()
               else (date.fromisoformat(rows[i]["end"]) + timedelta(days=60)).isoformat(), i) for i in asc]
@@ -189,7 +195,8 @@ def valuation_band(rows: list[dict], months: list, price: float | None) -> dict:
                 days[k].append(day)
     out = {}
     for k, f in fields.items():
-        now = mult(0, price, f) if rows and price else None
+        t = ttm(rows, f) if rows else None
+        now = mcap / t if _n(mcap) and _n(t) and t > 0 else None
         xs = hist[k]
         if len(xs) < 12:
             out[k] = {"now": _r(now), "n_months": len(xs), "median": None, "percentile": None, "note": _tr("en az 12 ay geçmiş gerekir")}
@@ -242,7 +249,7 @@ def scenarios(price: float | None, eps: dict, rev: dict, shares: float | None, b
     else:
         mult = {"bear": max(0.4 * cur, min(cur, p25)), "base": min(1.25 * cur, max(0.6 * cur, (cur + med) / 2)), "bull": min(1.5 * cur, max(cur, p75))}
         mult["bear"] = min(mult["bear"], mult["base"])
-        how = _tr("ayı: bugünkü ile geçmişin %25'lik diliminden düşük olanı; baz: bugünkü ile medyanın ortası; boğa: bugünkü ile %75'lik dilimden yüksek olanı (bugünkünün 0,4-1,5 katı içinde)")
+        how = _tr("ayı: bugünkü ile geçmişin %25'lik diliminden düşük olanı; baz: bugünkü ile medyanın ortası; boğa: bugünkü ile %75'lik dilimden yüksek olanı (bugünkünün 0,4-1,5 katı içinde). Bugünkü çarpan gelecek yıl tahminine, geçmiş çarpanlar son 12 aya göredir")
     tilt = 0.0
     for v in (trend, regime):
         if _n(v):
@@ -418,7 +425,7 @@ def packet(symbol: str) -> dict:
 
     reg = regime.latest()
     q = quality(rows, financial)
-    band = valuation_band(rows, hist["months"], price)
+    band = valuation_band(rows, hist["months"], mcap)
     d = debt(rows[0]) if rows else None
     ev = mcap + (d or 0) - (q["metrics"].get("cash") or 0) if mcap and rows else None
     est = {r["period"]: r for r in x.d("y_earnings_estimate", [])}
@@ -533,15 +540,15 @@ def model_packet(p: dict) -> dict:
             return {k: conv(v) for k, v in o.items() if k not in ("url", "id", "cik", "sources")}
         if isinstance(o, list):
             return [conv(v) for v in o]
-        if _n(o) and abs(o) >= 1e6:
-            return f"{o / 1e9:.1f} milyar" if abs(o) >= 1e9 else f"{o / 1e6:.1f} milyon"
+        if _n(o) and abs(o) >= 1e5:
+            return (f"{o / 1e9:.1f} milyar" if abs(o) >= 1e9 else f"{o / 1e6:.1f} milyon" if abs(o) >= 1e6 else f"{o / 1e3:.1f} bin").replace(".", ",")
         return round(o, 2) if isinstance(o, float) else o
     out = conv(render_deep(p, "tr"))
     out["financials"] = dict(out["financials"], quarters=out["financials"]["quarters"][:9])
     return out
 
 
-RULES = ("Kurallar: Türkçe, düz metin (markdown yok). YALNIZCA verideki sayıları, verideki yazılışıyla kullan; hesap yapma, yuvarlama, yeni sayı, tarih, "
+RULES = ("Kurallar: Türkçe, düz metin (markdown yok). YALNIZCA verideki sayıları kullan (ondalık ayırıcı virgül: 2.8 → 2,8); _pct ile biten alanlar yüzdedir. Hesap yapma, yuvarlama, yeni sayı, tarih, "
          "yıl veya yüzde ekleme (sayısı olmayan bir şeyi sözle anlat). Veride olmayan olgu yazma; eksikse 'doğrulanamadı' de. "
          "al/sat/ekle/azalt gibi alım-satım talimatı verme. Yanıt yalnızca istenen JSON olsun.\n")
 TEXTS = {"one_liner": 40, "business": 110, "why_now": 110, "moat_peers": 110, "management": 100, "financials": 110, "quality": 100, "valuation": 120}

@@ -20,7 +20,7 @@ from ..util import strip_html
 from .sec import _get, cik_for
 
 log = logging.getLogger(__name__)
-PARSER = 3      # part of the cache keys: raise it when a parser changes, so old parses are not reused
+PARSER = 4      # part of the cache keys: raise it when a parser changes, so old parses are not reused
 FORMS = {"10-Q", "10-K", "10-Q/A", "10-K/A", "20-F", "20-F/A", "40-F", "6-K", "S-1", "S-1/A", "424B4"}
 FLOWS = {
     "revenue": ["RevenuesNetOfInterestExpense", "Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "SalesRevenueNet",
@@ -34,8 +34,10 @@ FLOWS = {
     "sbc": ["ShareBasedCompensation"],
     "rnd": ["ResearchAndDevelopmentExpense"],
 }
-AVERAGES = {"shares": ["WeightedAverageNumberOfDilutedSharesOutstanding", "WeightedAverageNumberOfShareOutstandingBasicAndDiluted",
-                       "WeightedAverageNumberOfSharesOutstandingBasic"]}
+# basic, not diluted: in a loss quarter the "diluted" count leaves out options and converts, so diluted counts jump
+# between profit and loss quarters and would show a dilution that never happened
+AVERAGES = {"shares": ["WeightedAverageNumberOfSharesOutstandingBasic", "WeightedAverageNumberOfShareOutstandingBasicAndDiluted",
+                       "WeightedAverageNumberOfDilutedSharesOutstanding"]}
 INSTANTS = {
     "cash": ["CashAndCashEquivalentsAtCarryingValue", "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"],
     "short_inv": ["ShortTermInvestments", "MarketableSecuritiesCurrent", "AvailableForSaleSecuritiesDebtSecuritiesCurrent",

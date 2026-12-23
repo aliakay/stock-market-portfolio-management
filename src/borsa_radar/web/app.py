@@ -147,7 +147,7 @@ def _nav_state(path: str) -> tuple[str, list[tuple[str, str]], str]:
     if path.startswith(("/h/", "/s/")):
         sym = path.split("/")[2].upper()
         subs = [("Hisselerim", "/tickers"), (_tr("{0} · Merkez", sym), f"/h/{sym}"), (_tr("{0} · Karne", sym), f"/h/{sym}/karne"),
-                (_tr("{0} · Bilanço", sym), f"/h/{sym}/bilanco")]
+                (_tr("{0} · Bilanço", sym), f"/h/{sym}/bilanco"), (_tr("{0} · Derin rapor", sym), f"/h/{sym}/derin")]
         return "Hisseler", subs, path.rstrip("/")
     if path.startswith("/e/"):
         return "Akış", NAV[5][2], "/akis"
@@ -940,7 +940,7 @@ def healthz():
 # ── plug-in routers: web/routes_<name>.py exposing `router` (APIRouter); loaded if present ──
 import importlib as _importlib  # noqa: E402
 
-for _m in ("behavior", "precheck", "tax", "earnings", "alerts", "karar", "strateji", "fikir", "tarayici"):
+for _m in ("behavior", "precheck", "tax", "earnings", "alerts", "karar", "strateji", "fikir", "tarayici", "derin"):
     try:
         app.include_router(_importlib.import_module(f".routes_{_m}", __package__).router)
     except ModuleNotFoundError as _exc:
