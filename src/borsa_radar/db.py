@@ -129,7 +129,7 @@ CREATE TABLE IF NOT EXISTS yt_videos (
     caption_lang TEXT,
     transcript   TEXT,
     summary      TEXT,
-    analysis     TEXT,                              -- JSON: stocks[], own_trades[]
+    analysis     TEXT,                              -- JSON: flow[], macro[], sectors[], stocks[], own_trades[], model
     symbols      TEXT,                              -- space separated, upper case
     holdings     TEXT,                              -- mentioned symbols that are in the portfolio
     error        TEXT,

@@ -13,6 +13,9 @@ REPORTS_DIR = APP_DIR / "reports"
 BACKUP_DIR = APP_DIR / "backups"
 DB_PATH = Path(os.environ.get("BORSA_RADAR_DB", DATA_DIR / "radar.db"))
 SECRETS_FILE = Path(os.environ.get("BORSA_RADAR_SECRETS", Path.home() / ".config" / "borsa-radar" / "secrets.env"))
+# Radar'ın tüm `claude -p` çağrıları (llm.py, youtube.py, karar) bu model ve çaba düzeyini kullanır; Sonnet'e düşmez.
+CLAUDE_MODEL = os.environ.get("CLAUDE_MODEL", "claude-opus-5-6")
+CLAUDE_EFFORT = os.environ.get("CLAUDE_EFFORT", "medium")
 CLAUDE_BIN = os.environ.get("CLAUDE_BIN", str(Path.home() / ".local" / "bin" / "claude"))
 
 
@@ -116,7 +119,7 @@ DEFAULT_SETTINGS = {
     "rate_limit_per_10min": "6",
     "telegram_enabled": "1",
     "llm_provider": "anthropic",
-    "llm_model": "claude-sonnet-5-5",
+    "llm_model": "claude-opus-5-6",
     "llm_fallback_provider": "openai-codex",
     "llm_fallback_model": "gpt-6-luna",
     "llm_daily_cap": "200",
@@ -135,7 +138,7 @@ DEFAULT_SETTINGS = {
     "max_position_pct": "20",
     # verdict layer ("Karar"): one commentary call per run, tried before the default routes
     "karar_llm_provider": "anthropic",
-    "karar_llm_model": "claude-opus-5-5",
+    "karar_llm_model": "claude-opus-5-6",
 }
 
 

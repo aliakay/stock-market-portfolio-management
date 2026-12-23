@@ -12,6 +12,9 @@ def tmpdb(tmp_path, monkeypatch):
     db.init()
     youtube.ensure_channels()
     monkeypatch.setattr(youtube, "_holdings", lambda: {"NVDA", "MU"})
+    monkeypatch.setattr(youtube, "gemini_enabled", lambda: False)   # testlerde gerçek anahtar kullanılmasın
+    monkeypatch.setattr(youtube, "GEMINI_MIN_GAP", 0)
+    monkeypatch.setattr(youtube.time, "sleep", lambda s: None)
 
 
 def add(vid="v1", hours=2):
@@ -66,3 +69,142 @@ def test_context_has_block(tmpdb):
     add()
     from borsa_radar import context
     assert context.youtube_block()[0]["video_id"] == "v1"
+
+
+def test_gemini_fallback(tmpdb, monkeypatch):
+    add()
+    monkeypatch.setattr(youtube, "fetch_captions", lambda vid: (_ for _ in ()).throw(RuntimeError("Sign in to confirm you're not a bot")))
+    monkeypatch.setattr(config, "secret", lambda n: "SECRET-KEY" if n == "GEMINI_API_KEY" else None)
+    monkeypatch.setattr(youtube, "gemini_enabled", lambda: True)
+    seen = {}
+    out = json.dumps({"summary": "Gemini özeti.", "stocks": [{"symbol": "MU", "tone": "olumsuz", "note": "zayıf", "target": "700"}],
+                      "own_trades": [{"symbol": "MU", "action": "sattı", "detail": "dün"}]})
+
+    class R:
+        status_code = 200
+        def raise_for_status(self): pass
+        def json(self): return {"candidates": [{"content": {"parts": [{"text": out}]}}]}
+
+    def fake_post(url, json=None, headers=None, timeout=None):
+        seen.update(url=url, body=json, headers=headers)
+        return R()
+    monkeypatch.setattr(youtube.httpx, "post", fake_post)
+    assert youtube.process_pending()["done"] == 1
+    assert "SECRET-KEY" not in seen["url"] and seen["headers"]["x-goog-api-key"] == "SECRET-KEY"
+    assert seen["body"]["contents"][0]["parts"][0]["file_data"]["file_uri"] == "https://youtu.be/v1"
+    v = youtube.recent()[0]
+    assert v["status"] == "done" and v["caption_lang"] == "gemini" and v["portfolio_symbols"] == ["MU"] and v["own_trades"][0]["action"] == "sattı"
+
+
+def test_gemini_failure_does_not_leak_key(tmpdb, monkeypatch):
+    add()
+    monkeypatch.setattr(youtube, "fetch_captions", lambda vid: (_ for _ in ()).throw(RuntimeError("bot")))
+    monkeypatch.setattr(config, "secret", lambda n: "SECRET-KEY" if n == "GEMINI_API_KEY" else None)
+    monkeypatch.setattr(youtube, "gemini_enabled", lambda: True)
+
+    def boom(*a, **k):
+        raise youtube.httpx.ConnectError("connect failed SECRET-KEY")
+    monkeypatch.setattr(youtube.httpx, "post", boom)
+    youtube.process_pending()
+    row = db.query_one("SELECT status, error FROM yt_videos")
+    assert row["status"] == "pending" and "SECRET-KEY" not in (row["error"] or "")
+
+
+def test_gemini_quota_keeps_pending(tmpdb, monkeypatch):
+    add("a")
+    add("b")
+    monkeypatch.setattr(youtube, "fetch_captions", lambda vid: (_ for _ in ()).throw(RuntimeError("bot")))
+    monkeypatch.setattr(youtube, "gemini_enabled", lambda: True)
+    calls = []
+
+    def quota(video, held):
+        calls.append(video["video_id"])
+        raise RuntimeError("Gemini HTTP 429: quota")
+    monkeypatch.setattr(youtube, "gemini_summarize", quota)
+    youtube.process_pending()
+    assert calls == ["a"]
+    assert {r["status"] for r in db.query("SELECT status FROM yt_videos")} == {"pending"}
+    assert {r["attempts"] for r in db.query("SELECT attempts FROM yt_videos")} == {0}
+
+
+def test_gemini_retries_429_then_succeeds(tmpdb, monkeypatch):
+    add()
+    monkeypatch.setattr(youtube, "gemini_enabled", lambda: True)
+    monkeypatch.setattr(config, "secret", lambda n: "K" if n == "GEMINI_API_KEY" else None)
+    out = json.dumps({"summary": "ok", "stocks": [], "own_trades": []})
+    calls = []
+
+    class R:
+        def __init__(self, code): self.status_code = code; self.text = '{"retryDelay": "5s"}'
+        def raise_for_status(self): pass
+        def json(self): return {"candidates": [{"content": {"parts": [{"text": out}]}}]}
+
+    def post(url, json=None, headers=None, timeout=None):
+        calls.append(json["generationConfig"]["mediaResolution"])
+        return R(429 if len(calls) == 1 else 200)
+    monkeypatch.setattr(youtube.httpx, "post", post)
+    monkeypatch.setattr(youtube, "fetch_captions", lambda v: (_ for _ in ()).throw(AssertionError("yt-dlp önce denenmemeli")))
+    assert youtube.process_pending()["gemini"] == 1
+    assert len(calls) == 2 and calls[0] == "MEDIA_RESOLUTION_LOW"
+
+
+def test_gemini_daily_quota_not_retried(tmpdb, monkeypatch):
+    add()
+    monkeypatch.setattr(youtube, "gemini_enabled", lambda: True)
+    monkeypatch.setattr(config, "secret", lambda n: "K" if n == "GEMINI_API_KEY" else None)
+    calls = []
+
+    class R:
+        status_code = 429
+        text = "quota metric ... PerDay ..."
+        def raise_for_status(self):
+            raise youtube.httpx.HTTPStatusError("x", request=None, response=self)
+
+    monkeypatch.setattr(youtube.httpx, "post", lambda *a, **k: calls.append(1) or R())
+    youtube.process_pending()
+    assert len(calls) == 2 and db.query_one("SELECT status FROM yt_videos")["status"] == "pending"   # her model bir kez, bekleme yok
+
+
+def test_gemini_falls_back_to_second_model(tmpdb, monkeypatch):
+    add()
+    monkeypatch.setattr(youtube, "gemini_enabled", lambda: True)
+    monkeypatch.setattr(config, "secret", lambda n: "K" if n == "GEMINI_API_KEY" else None)
+    out = json.dumps([{"summary": "ok", "stocks": [], "own_trades": []}])     # liste biçimi de kabul edilir
+    used = []
+
+    class R:
+        def __init__(self, code): self.status_code = code; self.text = "PerDay quota" if code == 429 else ""
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise youtube.httpx.HTTPStatusError("x", request=None, response=self)
+        def json(self): return {"candidates": [{"content": {"parts": [{"text": out}]}}]}
+
+    def post(url, json=None, headers=None, timeout=None):
+        used.append(url.split("/models/")[1].split(":")[0])
+        return R(429 if len(used) == 1 else 200)
+    monkeypatch.setattr(youtube.httpx, "post", post)
+    assert youtube.process_pending()["gemini"] == 1
+    assert used == [youtube.GEMINI_MODEL_DEFAULT, youtube.GEMINI_FALLBACK_DEFAULT]
+
+
+def test_detailed_sections_and_redo(tmpdb, monkeypatch):
+    add("a")
+    add("b", hours=3)
+    db.execute("UPDATE yt_videos SET status='done', summary='eski', analysis='{\"stocks\": [], \"own_trades\": []}'")
+    assert youtube.recent()[0]["flow"] == []            # eski biçim de okunur
+    new = {"summary": "yeni", "flow": ["Önce Fed'i anlattı.", ""], "macro": [{"topic": "Fed", "view": "indirim bekliyor"}, {"topic": "dolar"}],
+           "sectors": [{"name": "yarı iletken", "view": "güçlü"}], "own_trades": [], "_model": "m1",
+           "stocks": [{"symbol": "NVDA", "tone": "olumlu", "note": "talep", "target": "250", "levels": "destek 180"}]}
+
+    def fake(video, held):
+        if video["video_id"] == "b":
+            raise RuntimeError("Gemini HTTP 429: quota")
+        return new
+    monkeypatch.setattr(youtube, "gemini_summarize", fake)
+    assert youtube.redo(3) == {"done": 1, "failed": ["b"]}
+    v = {x["video_id"]: x for x in youtube.recent()}
+    assert v["b"]["summary"] == "eski" and v["b"]["status"] == "done"
+    assert v["a"]["flow"] == ["Önce Fed'i anlattı."] and len(v["a"]["macro"]) == 1 and v["a"]["model"] == "m1"
+    assert v["a"]["stocks"][0]["levels"] == "destek 180"
+    text = youtube.text_block()
+    assert "Makro / Fed" in text and "destek 180" in text

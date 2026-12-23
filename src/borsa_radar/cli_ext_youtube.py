@@ -1,4 +1,4 @@
-"""CLI: `borsa-radar youtube [run | list | show VIDEO_ID] [--days 3] [--json]` — YouTube takibi (Telegram'a hiçbir şey göndermez)."""
+"""CLI: `borsa-radar youtube [run | redo | list | show VIDEO_ID] [--days 3] [--json]` — YouTube takibi (Telegram'a hiçbir şey göndermez)."""
 
 from __future__ import annotations
 
@@ -11,6 +11,10 @@ def cmd_youtube(a) -> int:
         res = youtube.collect()
         print(json.dumps(res, ensure_ascii=False))
         return 0
+    if a.action == "redo":
+        res = youtube.redo(a.days)
+        print(json.dumps(res, ensure_ascii=False))
+        return 1 if res["failed"] else 0
     if a.action == "show":
         r = db.query_one("SELECT * FROM yt_videos WHERE video_id = ?", (a.arg,)) if a.arg else None
         if not r:
@@ -32,8 +36,8 @@ def cmd_youtube(a) -> int:
 
 
 def register(sub) -> None:
-    p = sub.add_parser("youtube", help="YouTube kanal takibi: run (topla+özetle) / list / show ID")
-    p.add_argument("action", nargs="?", default="list", choices=["run", "list", "show"])
+    p = sub.add_parser("youtube", help="YouTube kanal takibi: run (topla+özetle) / redo (son günleri yeniden özetle) / list / show ID")
+    p.add_argument("action", nargs="?", default="list", choices=["run", "redo", "list", "show"])
     p.add_argument("arg", nargs="?")
     p.add_argument("--days", type=int, default=3)
     p.add_argument("--json", action="store_true")

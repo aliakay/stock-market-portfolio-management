@@ -319,6 +319,7 @@ def test_save_load_board_history(tmpdb):
 
 def test_llm_route_override(tmpdb, monkeypatch):
     seen = []
+    db.set_setting("karar_llm_model", "claude-karar-test")   # varsayılan rota ile farklı olsun
 
     def fake_run(prompt, provider, model, timeout, toolsets="clarify"):
         seen.append((provider, model))
@@ -327,7 +328,7 @@ def test_llm_route_override(tmpdb, monkeypatch):
         return "ok"
     monkeypatch.setattr(llm, "_run", fake_run)
     routes = [(db.get_setting("karar_llm_provider"), db.get_setting("karar_llm_model"))] + llm.default_routes()
-    assert routes[0] == ("anthropic", "claude-opus-5-5")
+    assert routes[0] == ("anthropic", "claude-karar-test")
     text, model = llm.complete("p", routes=routes, priority=True)
     assert text == "ok" and seen[:2] == [routes[0], routes[1]] and model == f"{routes[1][0]}:{routes[1][1]}"
     seen.clear()

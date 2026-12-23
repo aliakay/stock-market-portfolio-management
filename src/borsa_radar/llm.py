@@ -53,7 +53,7 @@ def _run(prompt: str, provider: str, model: str, timeout: int, toolsets: str = "
         raise RouteUnsupported(f"{provider}:{model} Claude CLI ile çalışmaz")
     LLM_CWD.mkdir(parents=True, exist_ok=True)
     cmd = [
-        config.CLAUDE_BIN, "-p", "--model", model,
+        config.CLAUDE_BIN, "-p", "--model", config.CLAUDE_MODEL, "--effort", config.CLAUDE_EFFORT,
         "--output-format", "text", "--no-session-persistence", "--disable-slash-commands",
         "--strict-mcp-config", "--tools", "WebSearch,WebFetch" if toolsets == "web" else "",
     ]
