@@ -99,6 +99,9 @@ def _form4(cik: int, accession: str, doc: str) -> dict | None:
     except Exception as exc:  # noqa: BLE001
         log.warning("form4 parse failed %s: %s", accession, exc)
         return None
+    issuer = root.findtext(".//issuer/issuerCik")
+    if issuer and int(issuer) != cik:
+        return None  # the company reports its own trade in another stock (Berkshire buying Delta), not an insider trade
     owner = root.findtext(".//reportingOwner/reportingOwnerId/rptOwnerName") or "?"
     rel = root.find(".//reportingOwner/reportingOwnerRelationship")
     title = ""

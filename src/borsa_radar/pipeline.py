@@ -147,6 +147,11 @@ def scorecards() -> None:
     scorecard.daily_job()
 
 
+def research_list_job() -> None:
+    from . import research_list
+    research_list.nightly_job()
+
+
 def karar_job() -> None:
     from . import karar
     karar.daily_job()
@@ -270,6 +275,8 @@ def build_scheduler() -> BackgroundScheduler:
     s.add_job(_job("protect", protect_job), "cron", day_of_week="tue-sat", hour=2, minute=0, id="protect")
     s.add_job(_job("deep_reports", deep_reports_weekly), "cron", day_of_week="sun", hour=3, minute=0, id="deep_reports")
     s.add_job(_job("deep_watch", deep_reports_nightly), "cron", day_of_week="tue-sat", hour=3, minute=20, id="deep_watch")
+    # last of the night: the free FMP quota serves the portfolio's own scorecards first
+    s.add_job(_job("research_list", research_list_job), "cron", day_of_week="tue-sat", hour=3, minute=50, id="research_list")
     # APScheduler combines day and day_of_week with AND: the first Sunday of every month
     s.add_job(_job("lab_audit", lab_audit), "cron", day="1-7", day_of_week="sun", hour=7, minute=0, id="lab_audit")
     s.add_job(_job("alerts_live", alerts_live), "interval", minutes=10, id="alerts_live")

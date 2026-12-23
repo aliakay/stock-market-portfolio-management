@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 from datetime import timedelta
 
-from . import config, db, portfolio, prices, scorecard, setups
+from . import config, db, portfolio, prices, research_list, scorecard, setups
 from .i18n import render_deep
 from .util import fmt_local, iso, utcnow
 
@@ -204,17 +204,19 @@ def _karar_brief(sym: str) -> dict | None:
 def stock(symbol: str) -> dict:
     """Everything for one symbol: hub section results, scorecard, setups, position, recent events."""
     from . import hub
-    sym = symbol.upper()
+    sym = research_list.normalize(symbol)
     h = hub.build(sym)
     secs = {k: {"title": v["title"], "result": v["result"], "tone": v["tone"], "sources": v["sources"], "missing": v["missing"]}
             for k, v in h["sections"].items()}
-    c = scorecard.latest(sym)
+    c = research_list.newer_card(sym, scorecard.latest(sym))
     card = None
     if c:
         card = {"day": c["as_of"], "overall": _r(c["overall"], 0), "label": c["label"], "summary": c["summary"],
                 "dims": [{"name": d["name"], "score": _r(d["score"], 0), "weight": d["weight"]} for d in c["dims"]],
                 "fair_value": _r((c.get("fair") or {}).get("fair")), "fair_upside_pct": _r((c.get("fair") or {}).get("upside"), 1),
                 "fair_confidence": (c.get("fair") or {}).get("confidence")}
+        warn = scorecard.fair_warning(c.get("fair"))
+        card |= {"fair_verified": card["fair_value"] is not None and warn is None, "fair_warning": warn}
     t = h["tech"] or {}
     pos = [p for p in portfolio.positions() if p["symbol"] == sym]
     return {"symbol": sym, "name": h["name"], "as_of": h["as_of"], "price": _r(t.get("price")), "watched": h["watched"],
@@ -223,6 +225,7 @@ def stock(symbol: str) -> dict:
             "technicals": {k: _r(t.get(k)) for k in ("chg_20d", "chg_63d", "rs63_vs_spy", "rsi14", "from_hi52", "atr_pct")} |
                           {"trend": t.get("trend_label")},
             "sections": secs, "karne": card, "karar": _safe(_karar_brief, sym),
+            "research": _safe(research_list.block, sym),
             "setups": [x for x in setups_block()["open"] + setups_block()["today"] if x["symbol"] == sym],
             "events_30d": events_block(hours=24 * 30, min_imp=3, symbol=sym, limit=12),
             "thesis": _safe(lambda: __import__("borsa_radar.thesis", fromlist=["x"]).brief(
