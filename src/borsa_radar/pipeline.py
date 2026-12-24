@@ -330,7 +330,7 @@ def build_scheduler() -> BackgroundScheduler:
     s.add_job(_job("decisions", decisions_job), "cron", day_of_week="tue-sat", hour=1, minute=0, id="decisions")
     s.add_job(_job("themes", themes_job), "cron", day_of_week="tue-sat", hour=4, minute=15, id="themes")
     s.add_job(_job("health", health_job), "cron", day_of_week="tue-sat", hour=4, minute=25, id="health")   # after exits and themes
-    s.add_job(_job("leaps", leaps_job), "cron", day_of_week="tue-sat", hour=4, minute=40, id="leaps")
+    s.add_job(_job("leaps", leaps_job), "cron", day_of_week="mon-fri", hour=17, minute=0, id="leaps")   # US market open: Yahoo has no quotes at night
     s.add_job(_job("news_digest", news_digest_job), "interval", hours=1, id="news_digest")
     s.add_job(_job("daily_brief", daily_brief_job), "cron", hour=7, minute=40, id="daily_brief")   # after the night jobs and the macro run
     # last of the night: the free FMP quota serves the portfolio's own scorecards first

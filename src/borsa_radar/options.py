@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 
 from . import config, db, stockdata
 from .i18n import N_, _tr
-from .util import tr_n, utcnow_iso
+from .util import fmt_local, parse_dt, tr_n, us_market_open, utcnow, utcnow_iso
 
 log = logging.getLogger(__name__)
 
@@ -213,6 +213,7 @@ LEAP_DELTA = (0.6, 0.8)
 LEAP_OI, LEAP_SPREAD_PCT, LEAP_IV_PCTL = 50, 10.0, 70.0
 LEAP_MIN_IV_DAYS = 20
 LEAP_ROWS = 12
+LEAP_MIN_QUOTED = 0.2     # with fewer contracts quoted on both sides the market is closed (or Yahoo sends no quotes): no list can be built from that
 
 
 def bs_delta(s: float, k: float, t: float, iv: float) -> float | None:
@@ -223,7 +224,7 @@ def bs_delta(s: float, k: float, t: float, iv: float) -> float | None:
     return 0.5 * (1 + math.erf(d1 / math.sqrt(2)))
 
 
-def leap_chain(symbol: str, ttl_hours: float = 12) -> stockdata.Fetched:
+def leap_chain(symbol: str, ttl_hours: float = 1) -> stockdata.Fetched:
     """Calls of every expiry at least LEAP_DAYS away, with the price of the moment."""
     symbol = symbol.upper()
 
@@ -279,17 +280,45 @@ def leap_filter(chain: dict, now_iv_pctl: float | None, *, delta=LEAP_DELTA, min
     return {"rows": rows, "dropped": dropped}
 
 
+def quoted_share(chain: dict) -> float:
+    """Share of the contracts with a bid and an ask."""
+    cs = [c for e in chain["expiries"] for c in e["calls"]]
+    return sum(bool(c["bid"] and c["ask"]) for c in cs) / len(cs) if cs else 0.0
+
+
+def market_closed() -> str | None:
+    """Why no usable quotes can be expected now, or None. SPY's newest daily bar tells a holiday from a trading day."""
+    if not us_market_open():
+        return _tr("ABD piyasası kapalı (açık saatler: New York 09:30-16:00)")
+    try:
+        import yfinance as yf
+        with stockdata._yf_lock:
+            h = yf.Ticker("SPY").history(period="1d")
+    except Exception as exc:  # noqa: BLE001 - unknown is not closed: the quotes themselves decide
+        log.warning("market day check: %s", exc)
+        return None
+    if len(h) and h.index[-1].date() < datetime.now(config.NY_TZ).date():
+        return _tr("ABD piyasası bugün tatil")
+    return None
+
+
 def leaps(symbol: str, **filters) -> dict:
+    """`usable` is False when there were no fresh quotes to judge: an empty list then says nothing about the contracts."""
     sym, f = symbol.upper(), leap_chain(symbol)
-    base = {"symbol": sym, "as_of": f.fetched_at, "source": _tr(LEAP_SOURCE), "stale": f.stale, "filters": {"min_days": LEAP_DAYS, "delta": list(filters.get("delta", LEAP_DELTA)), "min_open_interest": filters.get("min_oi", LEAP_OI),
-            "max_spread_pct": filters.get("max_spread", LEAP_SPREAD_PCT), "max_iv_percentile": filters.get("max_iv_pctl", LEAP_IV_PCTL)}, "spot": None, "iv_percentile": None, "rows": [], "dropped": {}, "missing": [],
+    if f and f.data.get("expiries") and quoted_share(f.data) < LEAP_MIN_QUOTED and utcnow() - parse_dt(f.fetched_at) > timedelta(minutes=5):
+        f = leap_chain(symbol, 0)                    # a copy cached before the open must not hide today's quotes
+    base = {"symbol": sym, "as_of": f.fetched_at, "source": _tr(LEAP_SOURCE), "stale": f.stale, "usable": False, "last_try": None,
+            "filters": {"min_days": LEAP_DAYS, "delta": list(filters.get("delta", LEAP_DELTA)), "min_open_interest": filters.get("min_oi", LEAP_OI),
+                        "max_spread_pct": filters.get("max_spread", LEAP_SPREAD_PCT), "max_iv_percentile": filters.get("max_iv_pctl", LEAP_IV_PCTL)}, "spot": None, "iv_percentile": None, "rows": [], "dropped": {}, "missing": [],
             "note": _tr("Eğitim amaçlı liste; öneri değildir. Uzun vadeli call primin tamamını kaybettirebilir.")}
     if not f or not f.data.get("spot"):
         return base | {"missing": [_tr("{0}: opsiyon zinciri alınamadı", sym)]}
     if not f.data["expiries"]:
-        return base | {"spot": f.data["spot"], "missing": [_tr("{0}: 12 aydan uzun vadeli opsiyon yok", sym)]}
-    iv = iv_percentile(sym)
-    r = base | {"spot": round(f.data["spot"], 2), "iv_percentile": iv} | leap_filter(f.data, iv["value"], **filters)
+        return base | {"usable": not f.stale, "spot": f.data["spot"], "missing": [_tr("{0}: 12 aydan uzun vadeli opsiyon yok", sym)]}
+    iv, share = iv_percentile(sym), quoted_share(f.data)
+    r = base | {"usable": share >= LEAP_MIN_QUOTED and not f.stale, "spot": round(f.data["spot"], 2), "iv_percentile": iv} | leap_filter(f.data, iv["value"], **filters)
+    if share < LEAP_MIN_QUOTED:
+        r["missing"].append(_tr("{0}: sözleşmelerin yalnız %{1} kadarında alış-satış fiyatı geldi; piyasa kapalı ya da Yahoo fiyat vermiyor", sym, tr_n(share * 100, 0)))
     if iv["value"] is None:
         r["missing"].append(_tr("{0}: IV yüzdeliği için {1} gün kayıt var, en az {2} gerekir; bu filtre uygulanmadı", sym, iv["days"], LEAP_MIN_IV_DAYS))
     if f.stale:
@@ -297,20 +326,43 @@ def leaps(symbol: str, **filters) -> dict:
     return r
 
 
+def _leap_empty(sym: str) -> dict:
+    return {"symbol": sym, "as_of": None, "source": _tr(LEAP_SOURCE), "stale": False, "usable": False, "last_try": None,
+            "filters": {"min_days": LEAP_DAYS, "delta": list(LEAP_DELTA), "min_open_interest": LEAP_OI, "max_spread_pct": LEAP_SPREAD_PCT, "max_iv_percentile": LEAP_IV_PCTL},
+            "spot": None, "iv_percentile": None, "rows": [], "dropped": {}, "missing": [], "note": _tr("Eğitim amaçlı liste; öneri değildir. Uzun vadeli call primin tamamını kaybettirebilir.")}
+
+
 def leaps_run() -> list[dict]:
-    """Nightly for the held stocks."""
+    """The held stocks, on weekdays while the US market is open. A run without usable quotes never replaces a list: the last one
+    stays with its own date (`as_of`), and `last_try` says when and why the newer attempt failed."""
     from .collectors.f13 import held
-    out, syms = [], held()
+    out, syms, closed = [], held(), market_closed()
     for s in syms:
-        try:
-            r = leaps(s)
-        except Exception as exc:  # noqa: BLE001 - one symbol must not stop the others
-            log.warning("leaps %s: %s", s, exc)
-            continue
+        r, why = None, closed
+        if not closed:
+            try:
+                r = leaps(s)
+                why = None if r["usable"] else "; ".join(r["missing"]) or _tr("{0}: opsiyon zinciri alınamadı", s)
+            except Exception as exc:  # noqa: BLE001 - one symbol must not stop the others
+                log.warning("leaps %s: %s", s, exc)
+                why = _tr("{0}: opsiyon zinciri alınamadı", s)
+        if why:
+            old = next(iter(leaps_stored(s)), None)
+            r = (old if old and old["rows"] else _leap_empty(s)) | {"last_try": {"at": utcnow_iso(), "reason": why}}
         db.execute("INSERT INTO leap_runs(symbol, created_at, body) VALUES (?,?,?) ON CONFLICT(symbol) DO UPDATE SET created_at = excluded.created_at, body = excluded.body", (s, utcnow_iso(), json.dumps(r, ensure_ascii=False, default=str)))
         out.append(r)
     db.execute(f"DELETE FROM leap_runs WHERE symbol NOT IN ({','.join('?' * len(syms))})", syms)
     return out
+
+
+def leap_notes(rows: list[dict]) -> list[str]:
+    """Why the newest attempt brought nothing, each reason once."""
+    out = []
+    for r in rows:
+        t = r.get("last_try")
+        if t:
+            out.append(_tr("yeni liste alınamadı ({0}): {1}", fmt_local(t["at"]), t["reason"]) + (_tr(" Son dolu liste gösteriliyor.") if r["rows"] else ""))
+    return list(dict.fromkeys(out))
 
 
 def leaps_stored(symbol: str | None = None) -> list[dict]:
@@ -320,12 +372,12 @@ def leaps_stored(symbol: str | None = None) -> list[dict]:
 
 def leaps_block() -> dict:
     from . import signals
-    rows, nxt = leaps_stored(), signals.next_run((1, 2, 3, 4, 5), 4, 40)
+    rows, nxt = leaps_stored(), signals.next_run((0, 1, 2, 3, 4), 17, 0)
     if not rows:
         return signals.empty_block(_tr(LEAP_SOURCE), "leap --json", nxt)
     keep = ("contract", "expiry", "strike", "delta", "ask", "spread_pct", "oi", "iv_pct", "breakeven_pct")
     n = sum(len(r["rows"]) for r in rows)
     return signals.block(as_of=min((r["as_of"] for r in rows if r["as_of"]), default=None), source=_tr(LEAP_SOURCE), severity=0,
                          headline=_tr("LEAP filtresi: {0} hissede {1} sözleşme bütün ölçütleri geçti.", sum(bool(r["rows"]) for r in rows), tr_n(n, 0)),
-                         metrics=[{"symbol": r["symbol"], "spot": r["spot"], "iv_percentile": r["iv_percentile"], "n": len(r["rows"]), "rows": [{k: x[k] for k in keep} for x in r["rows"][:3]]} for r in rows],
-                         next_check=nxt, missing=[m for r in rows for m in r["missing"]], note=rows[0]["note"])
+                         metrics=[{"symbol": r["symbol"], "as_of": r["as_of"], "spot": r["spot"], "iv_percentile": r["iv_percentile"], "n": len(r["rows"]), "rows": [{k: x[k] for k in keep} for x in r["rows"][:3]]} for r in rows],
+                         next_check=nxt, missing=leap_notes(rows) + [m for r in rows for m in r["missing"]], note=rows[0]["note"])

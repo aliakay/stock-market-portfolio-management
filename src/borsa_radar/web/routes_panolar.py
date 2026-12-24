@@ -80,7 +80,8 @@ def news_page(request: Request):
 def leap_page(request: Request):
     from .. import options
     from .app import render
-    return render(request, "leap.html", rows=options.leaps_stored(), limit=options.LEAP_ROWS)
+    rows = options.leaps_stored()
+    return render(request, "leap.html", rows=rows, notes=options.leap_notes(rows), limit=options.LEAP_ROWS)
 
 
 # ── trades from a screenshot: upload → table to check → save ──

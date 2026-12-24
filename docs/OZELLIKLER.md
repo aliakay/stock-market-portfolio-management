@@ -38,7 +38,7 @@ takip eder; LLM ile analiz edip önemli olanları Telegram'dan bildirir; web ara
 | `news_digest.py` | Son 24 saatin pozisyon haberleri ve haber etiketinin +1 gün isabeti (bağımsız hisse-günleri, güven aralığı, taban oran): `borsa-radar haber-ozet`, `/akis/haber` |
 | `decisions.py` | Karar günlüğü: aldım / sattım / izliyorum + neden; 30 işlem günü sonra ±%2 bandıyla sonuç: `borsa-radar karar-gunluk add\|list\|score`, `/tez/gunluk`. Deftere işlem eklemez |
 | `health.py` | Portföy sağlık skoru 0-100 ve geçmişi: `borsa-radar health`, `/portfolio/saglik` |
-| `options.py` (leap) | LEAP filtresi: en az 12 ay vadeli call, delta 0,6-0,8, açık pozisyon, fark, IV yüzdeliği (eğitim amaçlı): `borsa-radar leap [SYM]`, `/setups/leap` |
+| `options.py` (leap) | LEAP filtresi: en az 12 ay vadeli call, delta 0,6-0,8, açık pozisyon, fark, IV yüzdeliği (eğitim amaçlı); hafta içi 17:00'de, piyasa açıkken. Fiyat gelmezse son dolu liste tarihiyle kalır ve nedeni yazılır: `borsa-radar leap [SYM]`, `/setups/leap` |
 | `importers/screenshot.py` | Ekran görüntüsünden işlem: önce kontrol tablosu, onaydan sonra kayıt: `/portfolio/trades`, `borsa-radar screenshot dosya.png` |
 | `daily_brief.py` | Günlük rapor: bütün bloklar tek JSON, güne göre arşiv: `borsa-radar brief --json [--date GÜN]`, `/gunluk-rapor` (HTML indirme); her sabah 07:40 |
 | `macro_dash.py`, `fairvalue_board.py` | Makro pano `/macro` (8 panel, dünden ne değişti, senaryolar) ve adil değer panosu `/portfolio/adil-deger` (Değer x Trend, haftalık seyir; doğrulanamayan değer kadrana ve ortalamaya girmez) |
