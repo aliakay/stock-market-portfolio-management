@@ -12,11 +12,14 @@ def cmd_fairvalue(a) -> int:
         return 0
     last = None
     for x in r["items"]:
-        if x["quadrant"] != last:
-            last = x["quadrant"]
-            print(f"\n{x['quadrant_tr']}")
+        group = x["quadrant_tr"] if x["verified"] else "Doğrulanamadı (kadrana ve ortalamaya girmez)"
+        if group != last:
+            last = group
+            print(f"\n{group}")
         chg = "" if x["upside_change"] is None else f"  hafta {tr_n(x['upside_change'], 1, True)} puan"
         print(f"  {x['symbol']:<6}{'*' if x['held'] else ' '} fiyat {tr_n(x['price']):>9}$  adil {tr_n(x['fair']):>9}$  %{tr_n(x['upside'], 1, True):<7} trend {tr_n(x['trend'], 0):>3}  güven {x['confidence']}{chg}")
+    if r["average"]["n"]:
+        print(f"\nOrtalama uzaklık %{tr_n(r['average']['upside'], 1, True)} ({r['average']['n']} hisse)")
     if r["items"]:
         print("\n* portföyde. " + r["note"])
     for m in r["missing"]:

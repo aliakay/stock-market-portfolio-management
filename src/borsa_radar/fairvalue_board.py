@@ -2,8 +2,9 @@
 
 Nothing is valued here: the fair value and the trend score come from the stock's scorecard (scorecard.fair_value, dim_trend). This module
 keeps the last card of each week in `fair_value_weekly` and reports what moved. Cheap = the fair value is at or above the price; strong =
-trend score of 50 or more. A stock without a fair value (ETF, loss-making without a price target) or with an old card is named in `missing`;
-so is one whose fair value rests on methods that disagree and lies more than 100% away from the price (`verified` is false).
+trend score of 50 or more. A stock without a fair value (ETF, loss-making without a price target) or with an old card is named in `missing`.
+A fair value of low confidence, or one more than 100% away from the price, is shown as unverified (`verified` is false): it is in no
+quadrant, no average and no quadrant signal.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ KIND = "fairvalue"
 STRONG = 50
 UPSIDE_MOVE = 15.0      # points in a week
 STALE_DAYS = 10
-FAR = 100.0             # beyond this distance a low-confidence fair value counts as unverified
+FAR = 100.0             # beyond this distance from the price a fair value counts as unverified
 WEEKS = 12              # weeks of stored cards folded into the table on each run
 QUADRANTS = {"ucuz_guclu": N_("Ucuz ve Güçlü"), "pahali_guclu": N_("Pahalı ama Güçlü"), "ucuz_kirik": N_("Ucuz ama Kırık"), "pahali_kirik": N_("Pahalı ve Kırık")}
 SOURCE = N_("Borsa Radar karnesi (adil değer: analist hedefi, tarihsel F/K, büyüme ayarlı F/K medyanı; trend: Yahoo günlük kapanış)")
@@ -26,6 +27,10 @@ SOURCE = N_("Borsa Radar karnesi (adil değer: analist hedefi, tarihsel F/K, bü
 
 def quadrant(upside: float, trend: float) -> str:
     return ("ucuz" if upside >= 0 else "pahali") + ("_guclu" if trend >= STRONG else "_kirik")
+
+
+def verified(upside: float, confidence: str | None) -> bool:
+    return confidence in ("orta", "yüksek") and abs(upside) <= FAR
 
 
 def week_of(day: str) -> str:
@@ -66,6 +71,23 @@ def store(symbols: set[str], today: date) -> None:
                       [(p["symbol"], p["week"], p["day"], p["price"], p["fair"], p["upside"], p["trend"], p["confidence"], p["quadrant"], utcnow_iso()) for p in rows.values()])
 
 
+def average(xs: list[float]) -> dict:
+    return {"n": len(xs), "upside": round(sum(xs) / len(xs), 1) if xs else None}
+
+
+def history(symbols, weeks: int = WEEKS, today: date | None = None) -> dict:
+    """The weekly course: every stock's stored weeks, and the average over the verified values of each week."""
+    first = week_of(((today or date.today()) - timedelta(weeks=weeks - 1)).isoformat())
+    by, per_week = {}, {}
+    for r in db.query("SELECT * FROM fair_value_weekly WHERE week >= ? ORDER BY week", (first,)):
+        if r["symbol"] not in symbols:
+            continue
+        ok = verified(r["upside"], r["confidence"])
+        by.setdefault(r["symbol"], []).append({k: r[k] for k in ("week", "price", "fair", "upside", "trend", "quadrant")} | {"verified": ok})
+        per_week.setdefault(r["week"], []).extend([r["upside"]] if ok else [])
+    return {"weeks": sorted(per_week), "by_symbol": by, "average": [{"week": w} | average(per_week[w]) for w in sorted(per_week)]}
+
+
 def compute(today: date | None = None) -> dict:
     """The board from the stored weeks; reads only."""
     today = today or date.today()
@@ -90,16 +112,18 @@ def compute(today: date | None = None) -> dict:
         cur = {k: rows[0][k] for k in ("symbol", "week", "day", "price", "fair", "upside", "trend", "confidence", "quadrant")}
         prev = rows[1] if len(rows) > 1 and (date.fromisoformat(cur["week"]) - date.fromisoformat(rows[1]["week"])).days == 7 else None
         items.append(cur | {"held": s in held, "quadrant_tr": _tr(QUADRANTS[cur["quadrant"]]),
-                            "verified": not (cur["confidence"] == "düşük" and abs(cur["upside"]) > FAR),
+                            "verified": verified(cur["upside"], cur["confidence"]),
                             "borderline": abs(cur["upside"]) < 3 or abs(cur["trend"] - STRONG) < 3,
-                            "prev": {k: prev[k] for k in ("week", "price", "fair", "upside", "trend", "quadrant")} if prev else None,
+                            "prev": {k: prev[k] for k in ("week", "price", "fair", "upside", "trend", "quadrant", "confidence")} if prev else None,
                             "upside_change": round(cur["upside"] - prev["upside"], 1) if prev else None})
         if not items[-1]["verified"]:
-            missing.append(_tr("{0}: adil değer doğrulanamadı (güven düşük, uzaklık %{1})", s, tr_n(cur["upside"], 0, True)))
-    items.sort(key=lambda x: (list(QUADRANTS).index(x["quadrant"]), -x["upside"]))
+            missing.append(_tr("{0}: adil değer doğrulanamadı (güven {1}, uzaklık %{2})", s, _tr(cur["confidence"] or "—"), tr_n(cur["upside"], 0, True)))
+    items.sort(key=lambda x: (not x["verified"], list(QUADRANTS).index(x["quadrant"]), -x["upside"]))
     return {"as_of": max((x["day"] for x in items), default=None), "source": _tr(SOURCE), "items": items,
-            "quadrants": {q: [x["symbol"] for x in items if x["quadrant"] == q] for q in QUADRANTS}, "missing": missing,
-            "note": _tr("Adil değer bir tahmindir; düşük güvenli olanlarda yöntemler birbirinden çok ayrışıyor. Öneri değildir.")}
+            "quadrants": {q: [x["symbol"] for x in items if x["verified"] and x["quadrant"] == q] for q in QUADRANTS},
+            "unverified": [x["symbol"] for x in items if not x["verified"]],
+            "average": average([x["upside"] for x in items if x["verified"]]), "missing": missing,
+            "note": _tr("Adil değer bir tahmindir. Güveni düşük ya da fiyattan %100'den uzak olanlar doğrulanamadı sayılır; kadrana ve ortalamaya girmez. Öneri değildir.")}
 
 
 def found(r: dict) -> tuple[list[dict], set]:
@@ -110,7 +134,7 @@ def found(r: dict) -> tuple[list[dict], set]:
             continue                                                  # no week to compare with: neither a change nor "no change"
         checked |= {(s, "quadrant"), (s, "upside")}
         base = {"symbol": s, "as_of": x["day"], "payload": {k: x[k] for k in ("week", "price", "fair", "trend", "confidence", "verified", "held", "borderline", "prev")}}
-        if x["quadrant"] != p["quadrant"]:
+        if x["verified"] and verified(p["upside"], p["confidence"]) and x["quadrant"] != p["quadrant"]:
             out.append(base | {"key": "quadrant", "severity": 3 if x["quadrant"] == "pahali_kirik" else 2, "value": x["upside"], "threshold": None,
                                "crossed": f"{p['quadrant']}->{x['quadrant']}",
                                "headline": _tr("{0} kadran değiştirdi: {1} → {2} (adil değere uzaklık %{3}, trend {4}).", s, _tr(QUADRANTS[p["quadrant"]]),
@@ -143,6 +167,8 @@ def context_block() -> dict:
         return signals.empty_block(_tr(SOURCE), "fairvalue --json", nxt)
     keep = ("symbol", "day", "price", "fair", "upside", "upside_change", "trend", "confidence", "verified", "quadrant", "borderline")
     q = r["quadrants"]
+    hist = history({x["symbol"] for x in r["items"]})
     return signals.block(kinds=KIND, as_of=r["as_of"], source=r["source"], severity=0,
-                         headline=_tr("{0} hisse: {1} ucuz ve güçlü, {2} pahalı ama güçlü, {3} ucuz ama kırık, {4} pahalı ve kırık.", len(r["items"]), *(len(q[k]) for k in QUADRANTS)),
-                         metrics={"quadrants": q, "held": [{k: x[k] for k in keep} for x in r["items"] if x["held"]]}, next_check=nxt, missing=r["missing"])
+                         headline=_tr("{0} hisse: {1} ucuz ve güçlü, {2} pahalı ama güçlü, {3} ucuz ama kırık, {4} pahalı ve kırık, {5} doğrulanamadı.", len(r["items"]), *(len(q[k]) for k in QUADRANTS),
+                                      len(r["unverified"])),
+                         metrics={"quadrants": q, "unverified": r["unverified"], "average": r["average"], "average_by_week": hist["average"], "held": [{k: x[k] for k in keep} for x in r["items"] if x["held"]]}, next_check=nxt, missing=r["missing"])

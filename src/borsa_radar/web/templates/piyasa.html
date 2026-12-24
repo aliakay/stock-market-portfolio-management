@@ -113,6 +113,10 @@
       {% for v in P.vol.rows %}<tr><td>{{ v.symbol }}{% if v.hot %} <span class="badge warn" title="{{ _('Son 10 gün son 20 günden sert') }}">{{ _('ısınıyor') }}</span>{% endif %}</td>
         <td class="num">{{ pc(v.hv10, 1) }}</td><td class="num">{{ pc(v.hv20, 1) }}</td><td class="num">{{ tn(v.hv20_pct, 0) }}</td>
         <td class="num">{% if v.iv is defined and v.iv is not none %}{{ v.iv_sym }} {{ tn(v.iv, 2) }} ({{ tn(v.iv_pct, 0) }}){% else %}—{% endif %}</td></tr>{% endfor %}</table>
+      {% set V = P.term %}<div class="ph" style="margin-top:10px">{{ _('VIX vade yapısı') }}</div>
+      <div class="small">{% if V.curve %}<span class="chip {{ 'neg' if V.curve == 'backwardation' else 'pos' if V.curve == 'contango' else '' }}">{{ V.curve_tr }}</span>{% else %}{{ _('doğrulanamadı') }}{% endif %}</div>
+      <div class="chips" style="margin-top:6px">{% for k, v in V.points.items() %}<span class="chip">{{ k|upper }} {{ tn(v, 1) }}</span>{% endfor %}</div>
+      <div class="xs muted" style="margin-top:6px">{% if V.vix_rank_1y %}{{ _('VIX 1 yıllık sıra {0}/100', tn(V.vix_rank_1y.rank, 0)) }}{% endif %}{% if V.spy_iv_rank %} · {{ _('SPY IV Rank {0}/100 ({1} gün)', tn(V.spy_iv_rank.rank, 0), V.spy_iv_rank.days) }}{% endif %} · T = {{ V.as_of or '—' }}</div>
       {% if P.vol.stress %}{% set s = P.vol.stress %}
       <div class="ph" style="margin-top:10px">{{ _('Momentum faktör stresi') }} <span class="chip {{ 'neg' if s.ratio > 1.6 else '' }}">{{ s.level }}</span></div>
       <div class="small">{{ _('MTUM/SPY 60 günlük oynaklık oranı') }} <b>{{ tn(s.ratio) }}</b> {{ _('(sakin norm 1,2–1,6; kayıtlı 1 yılın {0} yüzdeliği) · MTUM {1}, SPY {2}', pc(s.pct, 0), pc(s.mtum_vol, 1), pc(s.spy_vol, 1)) }}{% if s.vxn_vix %} {{ _('· VXN/VIX {0} (norm 1,15–1,35)', tn(s.vxn_vix)) }}{% endif %}</div>

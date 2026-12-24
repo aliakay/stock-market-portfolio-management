@@ -20,6 +20,7 @@ This is a self-hosted personal investing terminal. Python 3.12, FastAPI + Jinja 
 
 - `src/borsa_radar/` — one module per feature (`portfolio.py`, `risk.py`, `screener.py`, `lab*.py`, `regime.py` …). CLI plug-ins are `cli_ext_<name>.py` (registered in `cli.py`), web routers are `web/routes_<name>.py` (registered in `web/app.py`), pages are `web/templates/*.html`.
 - `portfolios.py` — separate real / virtual portfolios with their own journal (`portfolio_entries`). Never write their data to `trades`, `cash_flows`, `tickers`, `theses` or alerts: `tests/test_portfolios.py` checks that no real number moves.
+- `signals.py` — the shape every feature shares: `signals.block(...)` for a context block, `signals.sync(...)` for thresholds. `daily_brief.py` joins the blocks into one stored JSON per day; a new block goes into `context.snapshot()` and `daily_brief.BLOCKS`.
 - `collectors/` — external data sources. `stockdata.py` caches API responses in the `api_cache` table with their fetch time.
 - `importers/` — Revolut and the broker-neutral CSV.
 - `tests/` — `uv run pytest -q`. Tests use a temporary database; they never touch `data/`.

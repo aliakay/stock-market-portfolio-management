@@ -1,0 +1,34 @@
+# Funds whose quarterly 13F-HR filings are followed (collectors/f13.py). Kept by hand.
+# cik: the SEC filer number, checked against data.sec.gov on 2026-12-23. also: earlier filers of the same fund.
+# Quant and multi-strategy houses (Citadel, Millennium, Renaissance ...) are left out on purpose: they hold thousands of names and
+# enter or leave hundreds each quarter, which says nothing about conviction.
+berkshire: {name: Berkshire Hathaway, cik: 1067983}
+pershing: {name: Pershing Square, cik: 2026053, also: [1336528]}
+tiger_global: {name: Tiger Global, cik: 1167483}
+coatue: {name: Coatue, cik: 1135730}
+d1: {name: D1 Capital, cik: 1747057}
+viking: {name: Viking Global, cik: 1103804}
+tci: {name: TCI, cik: 1647251}
+duquesne: {name: Duquesne Family Office, cik: 1536411}
+lone_pine: {name: Lone Pine, cik: 1061165}
+baupost: {name: Baupost, cik: 1061768}
+appaloosa: {name: Appaloosa, cik: 1656456}
+third_point: {name: Third Point, cik: 1040273}
+greenlight: {name: Greenlight (DME Capital), cik: 1489933}
+soros: {name: Soros Fund Management, cik: 1029160}
+altimeter: {name: Altimeter, cik: 1541617}
+ark: {name: ARK Invest, cik: 1697748}
+baillie_gifford: {name: Baillie Gifford, cik: 1088875}
+whale_rock: {name: Whale Rock, cik: 1387322}
+light_street: {name: Light Street, cik: 1569049}
+situational_awareness: {name: Situational Awareness, cik: 2045724}
+maverick: {name: Maverick Capital, cik: 934639}
+elliott: {name: Elliott, cik: 1791786}
+valueact: {name: ValueAct, cik: 1418814}
+dragoneer: {name: Dragoneer, cik: 1602189}
+atreides: {name: Atreides, cik: 1777813}
+himalaya: {name: Himalaya Capital, cik: 1709323}
+glenview: {name: Glenview, cik: 1138995}
+egerton: {name: Egerton, cik: 1581811}
+durable: {name: Durable Capital, cik: 1798849}
+alkeon: {name: Alkeon, cik: 1230239}

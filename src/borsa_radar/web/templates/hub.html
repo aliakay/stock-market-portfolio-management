@@ -202,6 +202,12 @@
     {% for u in o.unusual %}<tr><td>{{ u.expiry }}</td><td class="{{ 'pos' if u.type == 'CALL' else 'neg' }}">{{ u.type }}</td><td class="num">{{ tn(u.strike, 1) }}</td><td class="num">{{ tn(u.vol, 0) }}</td><td class="num">{{ tn(u.oi, 0) }}</td><td class="num">{{ big(u.premium) }}</td></tr>{% endfor %}
   </table>{% endif %}
   {% endif %}
+  {% if funds %}<div class="ph" style="margin-top:12px">{{ _('Büyük fonlar (13F, {0} dönemi)', funds.period) }}</div>
+  {% if funds['items'] %}<div class="small">{{ _('{0} fon tutuyor: {1} yeni giriş, {2} çıkış, {3} artıran, {4} azaltan ({5} fon karşılaştırıldı).', funds.holders, funds.counts.new, funds.counts.exit, funds.counts.add, funds.counts.cut, funds.funds_compared) }}</div>
+  <details class="explain"><summary>{{ _('Fon listesi') }}</summary><div class="table-scroll"><table class="compact"><tr><th>{{ _('Fon') }}</th><th>{{ _('Hareket') }}</th><th class="num">{{ _('Hisse adedi') }}</th><th class="num">{{ _('Değişim') }}</th><th class="num">{{ _('Fondaki payı') }}</th></tr>
+    {% for x in funds['items'] %}<tr><td><a href="{{ x.url }}" rel="noopener" target="_blank">{{ x.fund }}</a></td><td>{{ x.action_tr }}</td><td class="num">{{ tn(x.shares, 0) }}</td><td class="num {{ (x.change_pct or 0)|sgn }}">{{ tp(x.change_pct, 0) if x.change_pct is not none else '—' }}</td><td class="num">{{ pc(x.weight_pct, 2) }}</td></tr>{% endfor %}</table></div></details>
+  {% else %}<div class="small muted">{{ _('Listedeki {0} fonun hiçbiri son iki çeyrekte bu hisseyi bildirmedi.', funds.funds_compared) }}</div>{% endif %}
+  <div class="xs muted">{{ _('13F çeyrek sonunu 45 güne kadar gecikmeyle gösterir; açığa satış ve opsiyonlar yoktur.') }} {{ funds.source }}</div>{% endif %}
   <div class="grid2" style="margin-top:12px">
     <div><div class="ph">{{ _('Sahiplik') }}</div><div class="numgrid">
       <div class="nitem"><span class="lbl">{{ _('Kurumsal') }}</span><b>{{ tp(d.inst * 100, sign=False) if d.inst else '—' }}</b></div>

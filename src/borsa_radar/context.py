@@ -28,7 +28,7 @@ def portfolio_block() -> dict | None:
     if not led.days:
         return None
     perf = portfolio.total_perf(led)
-    per = {k: {"pct": _r(v.get("pct")), "pnl": _r(v.get("pnl"), 0), "spx": _r((v.get("bench") or {}).get("SPX"))}
+    per = {k: {"pct": _r(v.get("pct")), "pnl": _r(v.get("pnl"), 0), "spx": _r((v.get("bench") or {}).get("SPX")), "ndx": _r((v.get("bench") or {}).get("NDX"))}
            for k, v in perf["periods"].items()}
     pos = []
     for p in portfolio.positions(led=led):
@@ -60,8 +60,8 @@ def setups_block() -> dict:
     keep = ("symbol", "kind", "name_tr", "day", "status", "status_tr", "entry_lo", "entry_hi", "stop", "t1", "t2", "rr", "quality",
             "valid_until", "trig_day", "trig_px")
     card = lambda c: {k: (_r(c[k]) if isinstance(c.get(k), float) else c.get(k)) for k in keep}  # noqa: E731
-    tr = setups.track_record("live")["all"]
-    bt = setups.track_record("backtest")["all"]
+    tr = rep["tr_live"]["all"]
+    bt = rep["tr_bt"]["all"]
     disc = [card(c) | {"company": c.get("company"), "sector": c.get("sector"), "list": c.get("src")} for c in rep.get("discovery") or []]
     return {"day": rep["day"], "today": [card(c) for c in rep["cards"]], "open": [card(c) for c in rep["open"]],
             "discovery": disc, "discovery_note": "listede olmayan endeks bileşenlerinden en güçlü kurulumlar; haber/tez/karne takibi yok",
@@ -181,14 +181,45 @@ def fairvalue_block() -> dict:
     return fairvalue_board.context_block()
 
 
+def volatility_block() -> dict:
+    from . import pulse
+    return pulse.vol_context_block()
+
+
+def cot_block() -> dict:
+    from .collectors import cot
+    return cot.context_block()
+
+
+def funds_block() -> dict:
+    from .collectors import f13
+    return f13.context_block()
+
+
+def yt_archive_block() -> dict:
+    from . import yt_archive
+    return yt_archive.context_block()
+
+
+def daily_brief_block() -> dict:
+    from . import daily_brief
+    return daily_brief.context_block()
+
+
 def snapshot() -> dict:
+    with db.shared():
+        return _snapshot()
+
+
+def _snapshot() -> dict:
     return {"base_url": config.PUBLIC_BASE_URL, "signals_unread": _safe(signals_block), "prices_day": (prices.last_update() or {}).get("day"),
             "portfolio": portfolio_block(), "regime": regime_block(), "setups": setups_block(),
             "virtual_portfolios": _safe(virtual_block),
             "risk": _safe(risk_block), "theses": _safe(thesis_block), "behavior": _safe(behavior_block), "price_alerts": _safe(alerts_block),
             "karar": _safe(karar_block), "events_24h": events_block(), "calendar_72h": calendar_block(),
             "deep_reports": _safe(deep_reports_block), "protect": _safe(protect_block), "exits": _safe(exits_block), "macro": _safe(macro_block),
-            "fairvalue": _safe(fairvalue_block),
+            "fairvalue": _safe(fairvalue_block), "volatility": _safe(volatility_block), "cot": _safe(cot_block), "funds": _safe(funds_block),
+            "yt_archive": _safe(yt_archive_block), "daily_brief": _safe(daily_brief_block),
             "youtube_3d": _safe(youtube_block)}
 
 
@@ -199,6 +230,17 @@ def _karar_brief(sym: str) -> dict | None:
         return None
     c = karar.current(sym)   # latest run only
     return karar.brief(c) if c else None
+
+
+def _stock_funds(sym: str) -> dict | None:
+    from .collectors import f13
+    s = f13.stock(sym)
+    return f13.brief(s) | {"as_of": s["period"], "source": s["source"], "not_compared": s["not_compared"]} if s else None
+
+
+def _stock_youtube(sym: str) -> dict:
+    from . import yt_archive
+    return yt_archive.yt_mentions(sym, 90)
 
 
 def stock(symbol: str) -> dict:
@@ -232,6 +274,7 @@ def stock(symbol: str) -> dict:
                 __import__("borsa_radar.thesis", fromlist=["x"]).for_symbol(sym, include_closed=True))),
             "earnings": _safe(lambda: __import__("borsa_radar.earnings", fromlist=["x"]).brief(sym)),
             "price_alerts": _safe(lambda: [a["label"] for a in __import__("borsa_radar.alerts", fromlist=["x"]).list_(sym)]),
+            "funds": _safe(_stock_funds, sym), "youtube_90d": _safe(_stock_youtube, sym),
             "url": f"{config.PUBLIC_BASE_URL}/h/{sym}"}
 
 

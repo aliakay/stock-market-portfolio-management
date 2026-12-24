@@ -73,7 +73,7 @@ def fetch_feed(channel_id: str) -> list[dict]:
         if not vid:
             continue
         out.append({"video_id": vid, "title": e.get("title", "").strip(), "url": e.get("link") or f"https://www.youtube.com/watch?v={vid}",
-                    "published_at": e.get("published")})
+                    "published_at": e.get("published"), "description": (e.get("summary") or "").strip()[:2000] or None})
     return out
 
 
@@ -94,23 +94,30 @@ def collect_feeds() -> int:
                 continue
             if db.query_one("SELECT 1 FROM yt_videos WHERE video_id = ?", (it["video_id"],)):
                 continue
-            db.execute("INSERT INTO yt_videos(video_id, channel_id, title, url, published_at, first_seen) VALUES (?,?,?,?,?,?)",
-                       (it["video_id"], ch["channel_id"], it["title"], it["url"], iso(when), utcnow_iso()))
+            db.execute("INSERT INTO yt_videos(video_id, channel_id, title, url, published_at, first_seen, description) VALUES (?,?,?,?,?,?,?)",
+                       (it["video_id"], ch["channel_id"], it["title"], it["url"], iso(when), utcnow_iso(), it.get("description")))
             new += 1
     return new
 
 
 # ── altyazı ────────────────────────────────────────────────
 
-def parse_json3(text: str) -> str:
+class Captions(str):
+    """Altyazı metni; `segments` = [(başlangıç saniyesi, metin)] (arama kesitlerinin zaman damgası için)."""
+    segments: list[tuple[int, str]] = []
+
+
+def parse_json3(text: str) -> Captions:
     data = json.loads(text)
-    parts = []
+    segs = []
     for ev in data.get("events", []):
         line = "".join(s.get("utf8", "") for s in ev.get("segs") or [])
-        line = line.replace("\n", " ").strip()
+        line = re.sub(r"\s+", " ", line).strip()
         if line:
-            parts.append(line)
-    return re.sub(r"\s+", " ", " ".join(parts)).strip()
+            segs.append((int((ev.get("tStartMs") or 0) / 1000), line))
+    out = Captions(" ".join(t for _, t in segs))
+    out.segments = segs
+    return out
 
 
 def fetch_captions(video_id: str) -> tuple[str, str]:
@@ -229,6 +236,16 @@ def store_analysis(video: dict, data: dict, held: set[str]) -> None:
     mine = [s for s in syms if s in held]
     db.execute("UPDATE yt_videos SET status='done', summary=?, analysis=?, symbols=?, holdings=?, error=NULL, analyzed_at=? WHERE video_id=?",
                (str(data.get("summary") or "").strip(), json.dumps(an, ensure_ascii=False), " ".join(syms), " ".join(mine), utcnow_iso(), video["video_id"]))
+    _index(video["video_id"])
+
+
+def _index(video_id: str, segments=None) -> None:
+    """Arama dizinini güncelle; dizin hatası özet akışını durdurmaz."""
+    from . import yt_archive
+    try:
+        yt_archive.index_video(video_id, segments)
+    except Exception:  # noqa: BLE001
+        log.exception("youtube index %s", video_id)
 
 
 # ── Gemini yedeği: altyazı alınamazsa YouTube URL'sini Gemini'ye ver ──
@@ -363,7 +380,8 @@ def process_pending() -> dict:
                     gerr = gexc
             try:
                 text, lang = fetch_captions(v["video_id"])
-                db.execute("UPDATE yt_videos SET status='transcribed', transcript=?, caption_lang=?, error=NULL WHERE video_id=?", (text, lang, v["video_id"]))
+                db.execute("UPDATE yt_videos SET status='transcribed', transcript=?, caption_lang=?, error=NULL WHERE video_id=?", (str(text), lang, v["video_id"]))
+                _index(v["video_id"], getattr(text, "segments", None))
                 v.update(status="transcribed", transcript=text, caption_lang=lang)
                 res["transcribed"] += 1
             except Exception as exc:  # noqa: BLE001 - bot doğrulaması, ağ hatası, altyazı yok...
@@ -432,6 +450,8 @@ def redo(days: int = RECENT_DAYS) -> dict:
 def collect() -> dict:
     new = collect_feeds()
     res = process_pending()
+    from . import yt_archive
+    yt_archive.ensure_index()
     res["new"] = new
     return res
 

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Günlük rapor · Borsa Radar') }}{% endblock %}
+{% block content %}
+<div class="pf-head"><div><h1 style="margin-bottom:2px">{{ _('Günlük rapor') }}</h1></div>
+  <div class="filters" style="margin:0">{% if days %}<form method="get" action="/gunluk-rapor"><select name="day" aria-label="{{ _('Gün') }}" onchange="this.form.submit()">{% for d in days %}<option value="{{ d }}" {% if b and b.day == d %}selected{% endif %}>{{ d|trdate }}</option>{% endfor %}</select></form>
+  <a class="badge" href="/gunluk-rapor/indir?day={{ b.day }}">{{ _('HTML indir') }}</a>{% endif %}
+  <form method="post" action="/gunluk-rapor/yeni"><button class="secondary sm">{{ _('Bugünü yeniden oluştur') }}</button></form></div></div>
+{% if b %}{% include "gunluk_rapor_body.html" %}{% else %}<div class="empty">{{ _('Henüz günlük rapor yok; her sabah 07:40\'ta oluşur.') }}</div>{% endif %}
+{% endblock %}

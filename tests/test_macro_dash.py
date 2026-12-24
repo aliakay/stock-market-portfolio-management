@@ -118,3 +118,32 @@ def test_run_with_one_source_down(monkeypatch, capsys):
     b = md.context_block()
     assert b["signal"] == "yellow" and b["next_check"]   # a red panel is a state, not an event: the block stays yellow
     assert len(b["metrics"]["panels"]) == 8
+
+
+def test_since_yesterday_names_new_revised_and_recoloured(monkeypatch):
+    t = date.today()
+    _put("DGS10", _days([4.0] * 899 + [3.0]))
+    _put("DGS2", _days([4.0] * 5, end=t - timedelta(days=1)))
+    r = md.compute()
+    assert r["since_yesterday"] == {"since": None, "items": []} and any("önceki günün" in m for m in r["missing"])
+    md.snapshot(r["panels"], t - timedelta(days=1))
+    md.snapshot(r["panels"], t)                                            # today's own record is never the comparison
+    assert md.compute()["since_yesterday"] == {"since": (t - timedelta(days=1)).isoformat(), "items": []}
+    _put("DGS10", [((t + timedelta(days=1)).isoformat(), 4.6)])
+    _put("DGS2", [((t - timedelta(days=1)).isoformat(), 4.1)])
+    x = {i["series"]: i for i in md.compute()["since_yesterday"]["items"]}
+    assert x["DGS10"]["kind"] == "new" and x["DGS10"]["change"] == 1.6 and x["DGS10"]["colour_changed"] and x["DGS2"]["kind"] == "revised"
+
+
+def test_page_shows_eight_panels(monkeypatch):
+    from fastapi.testclient import TestClient
+    from borsa_radar import market
+    from borsa_radar.web.app import app
+    monkeypatch.setattr(market, "quotes", lambda s: {})
+    c = TestClient(app)
+    assert "Makro pano henüz hesaplanmadı" in c.get("/macro").text
+    _put("DGS10", _days([4.0 + i / 1000 for i in range(900)]))
+    db.execute("INSERT INTO macro_calendar(key, name, release_at, importance) VALUES ('fomc', 'FOMC', ?, 5)", (iso(utcnow() + timedelta(days=5)),))
+    c.cookies.set("lang", "en")
+    t = c.get("/macro").text
+    assert t.count('class="panel mp-') == 8 and "What changed since yesterday" in t and "scenarios" in t and "\x02" not in t

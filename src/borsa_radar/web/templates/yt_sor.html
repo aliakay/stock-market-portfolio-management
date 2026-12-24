@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ _('YouTube arşivinde sor · Borsa Radar') }}{% endblock %}
+{% block content %}
+<div class="pf-head"><div><h1 style="margin-bottom:2px">{{ _('YouTube arşivinde sor') }}</h1><p class="lede">{{ _('Takip edilen kanalların kayıtlı videolarında arar; cevap yalnız bulunan kesitlere dayanır.') }}</p></div></div>
+{% if err %}<div class="flash err">{{ err }}</div>{% endif %}
+<form method="post" action="/akis/youtube" class="filters"><input name="q" value="{{ q }}" maxlength="300" required placeholder="{{ _('Soru: Nvidia hakkında ne dedi?') }}" aria-label="{{ _('Soru') }}" style="flex:1 1 220px;min-width:0">
+  <select name="channel" aria-label="{{ _('Kanal') }}"><option value="">{{ _('tüm kanallar') }}</option>{% for c in channels %}<option {% if c == channel %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+  <select name="mode" aria-label="{{ _('Mod') }}">{% for k, t in modes.items() %}<option value="{{ k }}" {% if k == mode %}selected{% endif %}>{{ t }}</option>{% endfor %}</select><button>{{ _('Sor') }}</button></form>
+<p class="xs muted">{{ _('Cevap bir dakikaya kadar sürebilir.') }}</p>
+{% if r %}
+<section class="panel hsec"><div class="sec-head"><h2>{{ _('Çıkarım') if r.inference else _('Alıntılar') }}</h2>{% if r.inference %}<span class="badge warn">{{ _('konuşmacının sözü değil') }}</span>{% endif %}</div>
+  {% if r.answer %}<p>{{ r.answer }}</p>{% endif %}
+  {% for c in r.quotes %}<div class="brow">“{{ c.quote }}”<div class="xs muted"><a href="{{ c.url }}" rel="noopener" target="_blank">{{ c.channel }}, {{ c.published }}</a> · {{ c.level_tr }}</div></div>{% endfor %}
+  {% if r.missing %}<p class="small muted">{{ _('Eksik') }}: {% for m in r.missing %}{{ m }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}</section>
+{% if r.chunks %}<section class="panel hsec"><div class="sec-head"><h2>{{ _('En ilgili kesitler') }}</h2></div>{% for h in r.chunks %}<div class="brow">[{{ h.ref }}] {{ h.text }}<div class="xs muted"><a href="{{ h.url }}" rel="noopener" target="_blank">{{ h.title }}{% if h.start_sec is not none %} · {{ '%d:%02d'|format(h.start_sec // 60, h.start_sec % 60) }}{% endif %}</a> · {{ h.channel }}, {{ h.published }} · {{ h.level_tr }}</div></div>{% endfor %}</section>{% endif %}
+{% endif %}
+{% endblock %}
