@@ -206,6 +206,32 @@ def funds_job() -> None:
         log.warning("13F: %d funds not read", len(r["fetch_errors"]))
 
 
+def themes_job() -> None:
+    from . import ai_chain, themes
+    themes.run()
+    ai_chain.run()          # on the prices the themes have just refreshed
+
+
+def health_job() -> None:
+    from . import health
+    health.run()
+
+
+def leaps_job() -> None:
+    from . import options
+    options.leaps_run()
+
+
+def decisions_job() -> None:
+    from . import decisions
+    decisions.run()
+
+
+def news_digest_job() -> None:
+    from . import news_digest
+    news_digest.run()
+
+
 def daily_brief_job() -> None:
     from . import daily_brief
     daily_brief.run()
@@ -301,6 +327,11 @@ def build_scheduler() -> BackgroundScheduler:
     # the CFTC publishes on Friday 15:30 New York time, after a holiday on Monday
     s.add_job(_job("cot", cot_job), "cron", day_of_week="mon,tue,sat", hour=8, minute=10, id="cot")
     s.add_job(_job("funds", funds_job), "cron", day_of_week="tue-sat", hour=4, minute=5, id="funds")
+    s.add_job(_job("decisions", decisions_job), "cron", day_of_week="tue-sat", hour=1, minute=0, id="decisions")
+    s.add_job(_job("themes", themes_job), "cron", day_of_week="tue-sat", hour=4, minute=15, id="themes")
+    s.add_job(_job("health", health_job), "cron", day_of_week="tue-sat", hour=4, minute=25, id="health")   # after exits and themes
+    s.add_job(_job("leaps", leaps_job), "cron", day_of_week="tue-sat", hour=4, minute=40, id="leaps")
+    s.add_job(_job("news_digest", news_digest_job), "interval", hours=1, id="news_digest")
     s.add_job(_job("daily_brief", daily_brief_job), "cron", hour=7, minute=40, id="daily_brief")   # after the night jobs and the macro run
     # last of the night: the free FMP quota serves the portfolio's own scorecards first
     s.add_job(_job("research_list", research_list_job), "cron", day_of_week="tue-sat", hour=3, minute=50, id="research_list")

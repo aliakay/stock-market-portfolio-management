@@ -201,6 +201,41 @@ def yt_archive_block() -> dict:
     return yt_archive.context_block()
 
 
+def news_digest_block() -> dict:
+    from . import news_digest
+    return news_digest.context_block()
+
+
+def news_calibration_block() -> dict:
+    from . import news_digest
+    return news_digest.calibration_block()
+
+
+def decisions_block() -> dict:
+    from . import decisions
+    return decisions.context_block()
+
+
+def themes_block() -> dict:
+    from . import themes
+    return themes.context_block()
+
+
+def ai_chain_block() -> dict:
+    from . import ai_chain
+    return ai_chain.context_block()
+
+
+def health_block() -> dict:
+    from . import health
+    return health.context_block()
+
+
+def leaps_block() -> dict:
+    from . import options
+    return options.leaps_block()
+
+
 def daily_brief_block() -> dict:
     from . import daily_brief
     return daily_brief.context_block()
@@ -219,6 +254,8 @@ def _snapshot() -> dict:
             "karar": _safe(karar_block), "events_24h": events_block(), "calendar_72h": calendar_block(),
             "deep_reports": _safe(deep_reports_block), "protect": _safe(protect_block), "exits": _safe(exits_block), "macro": _safe(macro_block),
             "fairvalue": _safe(fairvalue_block), "volatility": _safe(volatility_block), "cot": _safe(cot_block), "funds": _safe(funds_block),
+            "health": _safe(health_block), "themes": _safe(themes_block), "ai_chain": _safe(ai_chain_block), "news_digest": _safe(news_digest_block), "news_calibration": _safe(news_calibration_block),
+            "decisions": _safe(decisions_block), "leaps": _safe(leaps_block),
             "yt_archive": _safe(yt_archive_block), "daily_brief": _safe(daily_brief_block),
             "youtube_3d": _safe(youtube_block)}
 
@@ -236,6 +273,16 @@ def _stock_funds(sym: str) -> dict | None:
     from .collectors import f13
     s = f13.stock(sym)
     return f13.brief(s) | {"as_of": s["period"], "source": s["source"], "not_compared": s["not_compared"]} if s else None
+
+
+def _stock_themes(sym: str) -> list[dict]:
+    from . import themes
+    return themes.of_symbol(sym)
+
+
+def _stock_decisions(sym: str) -> list[dict]:
+    from . import decisions
+    return decisions.list_(sym)
 
 
 def _stock_youtube(sym: str) -> dict:
@@ -274,7 +321,7 @@ def stock(symbol: str) -> dict:
                 __import__("borsa_radar.thesis", fromlist=["x"]).for_symbol(sym, include_closed=True))),
             "earnings": _safe(lambda: __import__("borsa_radar.earnings", fromlist=["x"]).brief(sym)),
             "price_alerts": _safe(lambda: [a["label"] for a in __import__("borsa_radar.alerts", fromlist=["x"]).list_(sym)]),
-            "funds": _safe(_stock_funds, sym), "youtube_90d": _safe(_stock_youtube, sym),
+            "funds": _safe(_stock_funds, sym), "youtube_90d": _safe(_stock_youtube, sym), "themes": _safe(_stock_themes, sym), "decisions": _safe(_stock_decisions, sym),
             "url": f"{config.PUBLIC_BASE_URL}/h/{sym}"}
 
 

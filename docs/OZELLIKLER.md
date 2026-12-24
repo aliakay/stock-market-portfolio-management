@@ -34,6 +34,12 @@ takip eder; LLM ile analiz edip önemli olanları Telegram'dan bildirir; web ara
 | `collectors/cot.py` | CFTC COT: 8 kontratta büyük spekülatörlerin net pozisyonu, haftalık değişim, 3 yıllık COT Index: `borsa-radar cot --json`, context `cot`, `/macro` |
 | `collectors/f13.py` + `f13_funds.yaml` | 30 fonun 13F bildirimleri: portföydeki hisselere giriş, çıkış, artış, azalış: `borsa-radar funds [SYM] --json` (ilk kez `--fetch`), context `funds`, hisse merkezinde "Büyük para" |
 | `yt_archive.py` | YouTube arşivinde arama (FTS5) ve kaynaklı cevap: `borsa-radar yt ask "soru" [--channel AD] [--mode gecmis\|cikarim]`, `yt mentions SYM`, `/akis/youtube`. Altyazısı olmayan videolarda özet ve başlıkta arar, bunu söyler |
+| `themes.py`, `ai_chain.py` + `themes.yaml` | 26 tema sepeti ve yapay zekâ zincirinin 8 halkası: getiri, 200 gün üstü oran, kadran, portföyün dağılımı, bileşik skor: `borsa-radar themes`, `ai-chain`, `/piyasa/temalar`. Listeler elle tutulur |
+| `news_digest.py` | Son 24 saatin pozisyon haberleri ve haber etiketinin +1 gün isabeti (bağımsız hisse-günleri, güven aralığı, taban oran): `borsa-radar haber-ozet`, `/akis/haber` |
+| `decisions.py` | Karar günlüğü: aldım / sattım / izliyorum + neden; 30 işlem günü sonra ±%2 bandıyla sonuç: `borsa-radar karar-gunluk add\|list\|score`, `/tez/gunluk`. Deftere işlem eklemez |
+| `health.py` | Portföy sağlık skoru 0-100 ve geçmişi: `borsa-radar health`, `/portfolio/saglik` |
+| `options.py` (leap) | LEAP filtresi: en az 12 ay vadeli call, delta 0,6-0,8, açık pozisyon, fark, IV yüzdeliği (eğitim amaçlı): `borsa-radar leap [SYM]`, `/setups/leap` |
+| `importers/screenshot.py` | Ekran görüntüsünden işlem: önce kontrol tablosu, onaydan sonra kayıt: `/portfolio/trades`, `borsa-radar screenshot dosya.png` |
 | `daily_brief.py` | Günlük rapor: bütün bloklar tek JSON, güne göre arşiv: `borsa-radar brief --json [--date GÜN]`, `/gunluk-rapor` (HTML indirme); her sabah 07:40 |
 | `macro_dash.py`, `fairvalue_board.py` | Makro pano `/macro` (8 panel, dünden ne değişti, senaryolar) ve adil değer panosu `/portfolio/adil-deger` (Değer x Trend, haftalık seyir; doğrulanamayan değer kadrana ve ortalamaya girmez) |
 | `rotation.py` | Sektör/faktör rotasyonu: S&P'ye göre göreli güç, RRG tarzı kadran, haftalık kadran değişimi, 6 oranlı risk modu termometresi, senin hisselerinin sektörü |

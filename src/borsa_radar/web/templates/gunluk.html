@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Karar günlüğü · Borsa Radar') }}{% endblock %}
+{% block content %}
+<div class="pf-head"><div><h1 style="margin-bottom:2px">{{ _('Karar günlüğü') }}</h1><p class="lede">{{ _('Ne yaptın ve neden? {0} işlem günü sonra fiyat cevap verir (±%{1} içi yönsüz). Buraya yazmak deftere işlem eklemez.', r.horizon_trading_days, tn(r.neutral_band_pct, 0)) }}</p></div></div>
+{% if msg %}<div class="flash">{{ msg }}</div>{% endif %}{% if err %}<div class="flash err">{{ err }}</div>{% endif %}
+<form method="post" action="/tez/gunluk/ekle" class="panel form-grid"><label>{{ _('Hisse') }}<input name="symbol" required maxlength="15"></label><label>{{ _('Karar') }}<select name="action">{% for k, t in actions.items() %}<option value="{{ k }}">{{ t }}</option>{% endfor %}</select></label>
+  <label>{{ _('Gün (boş: bugün)') }}<input type="date" name="day"></label><label>{{ _('Fiyat (boş: kapanış)') }}<input name="price" inputmode="decimal"></label><label style="grid-column:1/-1">{{ _('Neden') }}<input name="reason" required maxlength="1000"></label><button>{{ _('Kaydet') }}</button></form>
+<div class="tiles hsec">{% for k, s in r.summary.items() %}<div class="tile"><div class="lbl">{{ k|tr }}</div><div class="val">{{ pc(s.hit_pct, 0) }}</div><div class="sub muted">{{ _('{0} isabet, {1} yanlış, {2} yönsüz', s.isabet, s.yanlis, s.yonsuz) }}</div></div>{% endfor %}</div>
+<section class="panel hsec">{% for x in r.decisions %}<div class="brow"><b><a href="/h/{{ x.symbol }}">{{ x.symbol }}</a></b> {{ x.action_tr }} · {{ x.day|trdate }} · {{ tn(x.price_at) }}$
+  <span class="badge">{{ x.verdict_tr }}{% if x.verdict == 'bekliyor' %} · {{ _('{0} gün', x.days_left) }}{% endif %}</span>{% if x.return_pct is not none %} <span class="{{ x.return_pct|sgn }}">{{ tp(x.return_pct, 1) }}</span> <span class="xs muted">S&amp;P {{ tp(x.spy_pct, 1) }}</span>{% endif %}
+  <div class="small muted">{{ x.reason }}</div><form method="post" action="/tez/gunluk/{{ x.id }}/sil" onsubmit="return confirm('{{ _('Silinsin mi?') }}')"><button class="danger sm">{{ _('Sil') }}</button></form></div>{% else %}<p class="muted">{{ _('Henüz karar yok.') }}</p>{% endfor %}</section>
+{% if r.missing %}<p class="small muted">{{ _('Eksik') }}: {% for m in r.missing %}{{ m }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+{% endblock %}

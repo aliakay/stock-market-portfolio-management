@@ -131,13 +131,13 @@ def set_language(code: str, next: str = "/"):
 # One site: top-level sections, each with its own sub-tabs.
 NAV = [
     (N_("Bugün"), "/", [(N_("Bugün"), "/"), (N_("Karar"), "/karar")]),
-    (N_("Portföy"), "/portfolio", [(N_("Özet"), "/portfolio"), ("Risk", "/portfolio/risk"), (N_("Koruma"), "/portfolio/koruma"), (N_("Adil değer"), "/portfolio/adil-deger"), (N_("Tez defteri"), "/tez"), (N_("İşlemler"), "/portfolio/trades"),
+    (N_("Portföy"), "/portfolio", [(N_("Özet"), "/portfolio"), ("Risk", "/portfolio/risk"), (N_("Koruma"), "/portfolio/koruma"), (N_("Adil değer"), "/portfolio/adil-deger"), (N_("Sağlık"), "/portfolio/saglik"), (N_("Tez defteri"), "/tez"), (N_("Karar günlüğü"), "/tez/gunluk"), (N_("İşlemler"), "/portfolio/trades"),
                               (N_("Kapanan pozisyonlar"), "/portfolio/closed"), (N_("Davranış"), "/portfolio/davranis"),
                               (N_("İşlem öncesi kontrol"), "/portfolio/kontrol"), (N_("Vergi"), "/portfolio/vergi")]),
-    (N_("Piyasa"), "/piyasa", [(N_("Rejim & Nabız"), "/piyasa"), (N_("Makro gelişmeler"), "/macro"), (N_("Takvim"), "/calendar")]),
+    (N_("Piyasa"), "/piyasa", [(N_("Rejim & Nabız"), "/piyasa"), (N_("Temalar"), "/piyasa/temalar"), (N_("Makro gelişmeler"), "/macro"), (N_("Takvim"), "/calendar")]),
     ("Hisseler", "/tickers", [("Hisselerim", "/tickers"), (N_("Bilançolar"), "/bilancolar"), (N_("Fiyat alarmları"), "/alarmlar"), (N_("Fikir listesi"), "/fikirler"), (N_("Tarayıcı"), "/tarayici")]),
-    ("Setup", "/setups", [(N_("Günün setup'ları"), "/setups"), (N_("Strateji laboratuvarı"), "/setups/strateji")]),
-    (N_("Akış"), "/akis", [(N_("Tüm gelişmeler"), "/akis"), (N_("Günlük rapor"), "/gunluk-rapor"), (N_("YouTube'da sor"), "/akis/youtube"), (N_("Günlük özetler"), "/digests")]),
+    ("Setup", "/setups", [(N_("Günün setup'ları"), "/setups"), (N_("Strateji laboratuvarı"), "/setups/strateji"), (N_("LEAP filtresi"), "/setups/leap")]),
+    (N_("Akış"), "/akis", [(N_("Tüm gelişmeler"), "/akis"), (N_("Günlük rapor"), "/gunluk-rapor"), (N_("Haber derlemesi"), "/akis/haber"), (N_("YouTube'da sor"), "/akis/youtube"), (N_("Günlük özetler"), "/digests")]),
     (N_("Ayarlar"), "/settings", [(N_("Ayarlar"), "/settings")]),
 ]
 
@@ -152,7 +152,7 @@ def _nav_state(path: str) -> tuple[str, list[tuple[str, str]], str]:
     if path.startswith("/e/"):
         return "Akış", NAV[5][2], "/akis"
     if path.startswith("/tez"):
-        return "Portföy", NAV[1][2], "/tez"
+        return "Portföy", NAV[1][2], "/tez/gunluk" if path.startswith("/tez/gunluk") else "/tez"
     best = ("Bugün", NAV[0][2], "/")
     for title, href, subs in NAV:
         for _, shref in subs:
@@ -950,7 +950,7 @@ def healthz():
 # ── plug-in routers: web/routes_<name>.py exposing `router` (APIRouter); loaded if present ──
 import importlib as _importlib  # noqa: E402
 
-for _m in ("behavior", "precheck", "tax", "earnings", "alerts", "karar", "strateji", "fikir", "tarayici", "derin", "koruma", "adildeger", "brief"):
+for _m in ("behavior", "precheck", "tax", "earnings", "alerts", "karar", "strateji", "fikir", "tarayici", "derin", "koruma", "adildeger", "brief", "panolar"):
     try:
         app.include_router(_importlib.import_module(f".routes_{_m}", __package__).router)
     except ModuleNotFoundError as _exc:

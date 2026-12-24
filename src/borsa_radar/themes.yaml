@@ -1,0 +1,40 @@
+# Theme baskets (themes.py) and the AI supply chain (ai_chain.py). Kept by hand: equal weights, US-listed symbols as on Yahoo.
+# The first theme that lists a stock is its main theme; portfolio weights are counted there once. Order matters for that.
+themes:
+  ai_compute: {name: Yapay zekâ çipleri, symbols: [NVDA, AMD, AVGO, MRVL, ARM, QCOM, INTC, CBRS, TSM]}
+  memory: {name: Bellek ve depolama, symbols: [MU, SNDK, WDC, STX, RMBS, NTAP]}
+  semi_equipment: {name: Çip üretim ekipmanı, symbols: [ASML, AMAT, LRCX, KLAC, ENTG, ONTO, NVMI, CAMT, AMKR]}
+  networking: {name: Ağ ve optik, symbols: [ANET, CRDO, AAOI, COHR, LITE, CIEN, FN, ALAB, CSCO]}
+  neocloud: {name: Yapay zekâ bulutu, symbols: [CRWV, NBIS, IREN, APLD, CIFR, WULF, HUT]}
+  hyperscalers: {name: Büyük bulut şirketleri, symbols: [MSFT, AMZN, GOOGL, META, ORCL]}
+  ai_software: {name: Yapay zekâ yazılımı ve veri, symbols: [PLTR, SNOW, DDOG, MDB, NOW, CRM, AI, PATH, ESTC]}
+  cybersecurity: {name: Siber güvenlik, symbols: [CRWD, PANW, ZS, FTNT, S, NET, OKTA, RBRK]}
+  power: {name: Elektrik üreticileri, symbols: [CEG, VST, TLN, NRG, NEE, SO, DUK]}
+  nuclear: {name: Nükleer ve uranyum, symbols: [CCJ, OKLO, SMR, LEU, NNE, UEC, DNN, BWXT]}
+  grid: {name: Şebeke ve elektrik ekipmanı, symbols: [GEV, ETN, PWR, HUBB, VRT, NVT, POWL]}
+  storage: {name: Enerji depolama ve batarya, symbols: [EOSE, FLNC, ENVX, QS, AMPX, ALB]}
+  solar: {name: Güneş enerjisi, symbols: [FSLR, NXT, ENPH, RUN, SEDG, ARRY, CSIQ]}
+  space: {name: Uzay, symbols: [RKLB, ASTS, LUNR, PL, RDW, BKSY, IRDM]}
+  defense: {name: Savunma, symbols: [LMT, RTX, NOC, GD, LHX, KTOS, AVAV]}
+  quantum: {name: Kuantum bilişim, symbols: [IONQ, RGTI, QBTS, QUBT]}
+  crypto: {name: Kripto hisseleri, symbols: [MSTR, COIN, MARA, RIOT, CLSK, GLXY]}
+  fintech: {name: Finansal teknoloji, symbols: [SOFI, HOOD, AFRM, UPST, PYPL, NU, XYZ, TOST]}
+  robotics: {name: Robotik ve otomasyon, symbols: [ISRG, TER, ROK, SYM, SERV, CGNX, ZBRA]}
+  ev_autonomy: {name: Elektrikli ve otonom araç, symbols: [TSLA, RIVN, LCID, UBER, MBLY, AUR, NIO]}
+  genomics: {name: Gen teknolojisi ve yapay zekâ ile ilaç, symbols: [CRSP, NTLA, BEAM, RXRX, TEM, ILMN, TWST]}
+  obesity: {name: Obezite ilaçları, symbols: [LLY, NVO, VKTX, AMGN, GPCR]}
+  consumer_internet: {name: Tüketici interneti, symbols: [NFLX, SPOT, RDDT, PINS, SNAP, APP, DUOL, HIMS]}
+  ecommerce: {name: E-ticaret, symbols: [SHOP, MELI, CPNG, SE, EBAY, ETSY, W]}
+  gold_miners: {name: Altın madencileri, symbols: [NEM, B, AEM, WPM, KGC, AU, FNV]}
+  critical_materials: {name: Bakır ve kritik mineraller, symbols: [FCX, SCCO, MP, TECK, USAR, LAC, UUUU]}
+
+# From the machine that makes the chip to the water that cools it.
+ai_chain:
+  wfe: {name: EUV ve üretim ekipmanı, symbols: [ASML, AMAT, LRCX, KLAC, ENTG, NVMI]}
+  hbm: {name: HBM ve bellek, symbols: [MU, SNDK, WDC, STX, RMBS]}
+  packaging: {name: Paketleme ve test, symbols: [TSM, AMKR, ASX, KLIC, CAMT, ONTO, TER]}
+  compute: {name: Hesaplama, symbols: [NVDA, AMD, AVGO, MRVL, ARM, CBRS]}
+  network: {name: Ağ ve optik, symbols: [ANET, CRDO, AAOI, COHR, LITE, CIEN, FN, ALAB]}
+  power: {name: Güç üretimi, symbols: [CEG, VST, TLN, NRG, GEV, BE]}
+  grid: {name: Şebeke, symbols: [ETN, PWR, HUBB, POWL, NVT, MYRG, PRIM]}
+  cooling: {name: Soğutma, symbols: [VRT, MOD, AAON, JCI, TT, CARR]}
