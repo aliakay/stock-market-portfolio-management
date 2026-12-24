@@ -16,9 +16,11 @@ from .util import fmt_local, tr_n, utcnow_iso
 
 SOURCE = N_("radar blokları (her blok kendi kaynağını ve tarihini taşır)")
 # the blocks with the common shape, in the order they are read
-BLOCKS = ("signals_unread", "protect", "exits", "macro", "fairvalue", "volatility", "cot", "funds", "deep_reports")
+BLOCKS = ("signals_unread", "protect", "exits", "macro", "fairvalue", "volatility", "cot", "funds", "deep_reports", "health", "themes", "ai_chain", "news_digest", "news_calibration", "decisions")
 BLOCK_TR = {"signals_unread": N_("Okunmamış sinyaller"), "protect": N_("Koruma"), "exits": N_("Çıkış planı"), "macro": N_("Makro"), "fairvalue": N_("Adil değer"), "volatility": N_("VIX vade yapısı"),
-            "cot": "COT", "funds": N_("Büyük fonlar (13F)"), "deep_reports": N_("Derin raporlar")}
+            "cot": "COT", "funds": N_("Büyük fonlar (13F)"), "deep_reports": N_("Derin raporlar"),
+            "health": N_("Portföy sağlığı"), "themes": N_("Temalar"), "ai_chain": N_("Yapay zekâ zinciri"), "news_digest": N_("Haber derlemesi"), "news_calibration": N_("Haber etiketi isabeti"),
+            "decisions": N_("Karar günlüğü")}
 CALENDAR_HOURS = 7 * 24
 
 

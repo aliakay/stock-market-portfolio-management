@@ -343,3 +343,5 @@ a.kchip:hover { text-decoration: none; filter: brightness(1.2); }
 svg.fvmap { max-width: 720px; display: block; margin: 0 auto; }
 .brow { padding: 6px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; } .brow:last-child { border-bottom: 0; }
 @media (max-width: 640px) { .panel.hsec { overflow-x: auto; } }
+.forms > *, .form-grid > * { min-width: 0; } .form-grid input, .form-grid select { min-width: 0; max-width: 100%; }
+.forms code { overflow-wrap: anywhere; }

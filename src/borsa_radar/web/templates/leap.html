@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ _('LEAP filtresi · Borsa Radar') }}{% endblock %}
+{% block content %}
+<div class="pf-head"><div><h1 style="margin-bottom:2px">{{ _('LEAP filtresi') }}</h1><p class="lede">{{ _('Portföydeki hisselerin en az 12 ay vadeli call\'ları: delta, açık pozisyon, alış-satış farkı ve IV yüzdeliğine göre süzülür.') }}</p></div></div>
+{% if not rows %}<div class="empty">{{ _('Liste henüz hesaplanmadı; her gece hesaplanır.') }}</div>{% else %}{% set f = rows[0].filters %}
+<div class="flash err">{{ rows[0].note }}</div>
+<p class="small muted">{{ _('Ölçütler: delta {0}-{1}, açık pozisyon ≥ {2}, fark ≤ {3}, IV yüzdeliği ≤ {4}', tn(f.delta[0], 1), tn(f.delta[1], 1), f.min_open_interest, pc(f.max_spread_pct, 0), tn(f.max_iv_percentile, 0)) }} · {{ rows[0].source }}</p>
+{% for r in rows %}<section class="panel hsec"><div class="sec-head"><h2>{{ r.symbol }}</h2><span class="stamp">{{ tn(r.spot) }}$ · {{ _('IV yüzdeliği {0}', tn(r.iv_percentile.value, 0) if r.iv_percentile else '—') }}{% if r.as_of %} · {{ r.as_of|local }}{% endif %}</span></div>
+  {% if r.rows %}<div class="table-scroll"><table class="compact"><tr><th>{{ _('Vade') }}</th><th class="num">{{ _('Kullanım') }}</th><th class="num">Delta</th><th class="num">{{ _('Alış / satış') }}</th><th class="num">{{ _('Alış-satış farkı') }}</th><th class="num">OI</th><th class="num">IV</th><th class="num">{{ _('Başabaş') }}</th></tr>
+  {% for x in r.rows[:limit] %}<tr><td style="white-space:nowrap">{{ x.expiry }}</td><td class="num">{{ tn(x.strike, 1) }}</td><td class="num">{{ tn(x.delta) }}</td><td class="num" style="white-space:nowrap">{{ tn(x.bid) }} / {{ tn(x.ask) }}</td><td class="num">{{ pc(x.spread_pct, 1) }}</td><td class="num">{{ tn(x.oi, 0) }}</td><td class="num">{{ pc(x.iv_pct, 0) }}</td><td class="num">{{ tp(x.breakeven_pct, 1) }}</td></tr>{% endfor %}</table></div>
+  {% if r.rows|length > limit %}<p class="xs muted">{{ _('{0} sözleşme daha var', r.rows|length - limit) }}</p>{% endif %}{% else %}<p class="muted">{{ _('Ölçütleri geçen sözleşme yok.') }}</p>{% endif %}
+  {% for m in r.missing %}<p class="xs muted">{{ _('Eksik') }}: {{ m }}</p>{% endfor %}</section>{% endfor %}{% endif %}
+{% endblock %}

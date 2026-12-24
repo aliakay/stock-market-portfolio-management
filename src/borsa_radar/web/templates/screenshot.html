@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Ekran görüntüsünden işlem · Borsa Radar') }}{% endblock %}
+{% block content %}
+<div class="pf-head"><div><h1 style="margin-bottom:2px">{{ _('Ekran görüntüsünden işlem') }}</h1><p class="lede">{{ _('Henüz hiçbir şey kaydedilmedi. Satırları görüntüyle karşılaştır, düzelt, sonra onayla.') }}</p></div></div>
+{% if err %}<div class="flash err">{{ err }}</div>{% endif %}
+<form method="post" action="/portfolio/trades/screenshot/save"><input type="hidden" name="n" value="{{ rows|length }}">
+{% for r in rows %}{% set i = loop.index0 %}<section class="panel hsec"><label><input type="checkbox" name="use{{ i }}" value="1" {% if not r.duplicate %}checked{% endif %}> <b>{{ _('Satır {0}', i + 1) }}</b></label>
+  {% if r.errors %} <span class="badge warn">{{ _('eksik') }}: {% for e in r.errors %}{{ e }}{% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}{% if r.duplicate %} <span class="badge warn">{{ _('defterde zaten var') }}</span>{% endif %}
+  <div class="form-grid"><label>{{ _('Yön') }}<select name="side{{ i }}"><option value=""></option>{% for k, t in (('BUY', _('Alış')), ('SELL', _('Satış'))) %}<option value="{{ k }}" {% if r.side == k %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+  <label>{{ _('Sembol') }}<input name="symbol{{ i }}" value="{{ r.symbol }}"></label><label>{{ _('Adet') }}<input name="qty{{ i }}" value="{{ r.qty if r.qty is not none else '' }}" inputmode="decimal"></label><label>{{ _('Fiyat') }}<input name="price{{ i }}" value="{{ r.price if r.price is not none else '' }}" inputmode="decimal"></label>
+  <label>{{ _('Ücret') }}<input name="fees{{ i }}" value="{{ r.fees }}" inputmode="decimal"></label><label>{{ _('Para birimi') }}<input name="currency{{ i }}" value="{{ r.currency }}" maxlength="3"></label><label>{{ _('Tarih') }}<input type="date" name="date{{ i }}" value="{{ r.date or '' }}"></label></div></section>{% endfor %}
+<div class="filters hsec"><select name="sub" aria-label="{{ _('Alt portföy') }}">{% for s in subs %}<option value="{{ s.code }}" {% if s.code == sub %}selected{% endif %}>{{ s.code }} {{ s.name }}</option>{% endfor %}</select><button>{{ _('Seçili satırları kaydet') }}</button><a href="/portfolio/trades">{{ _('Vazgeç') }}</a></div></form>
+{% endblock %}

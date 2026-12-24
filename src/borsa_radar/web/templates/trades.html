@@ -138,6 +138,13 @@
       <label class="check"><input type="checkbox" name="dry_run" value="1"> {{ _('Önce dene (kaydetme)') }}</label>
       <div class="wide"><button>{{ _('İçe aktar') }}</button></div>
     </form>
+    <h3 class="ph" style="margin-top:14px">{{ _('Ekran görüntüsünden ekle') }}</h3>
+    <form method="post" action="/portfolio/trades/screenshot" enctype="multipart/form-data" class="form-grid">
+      <label class="wide">{{ _('Görüntü (PNG, JPEG, WebP; en çok 5 MB)') }}<input type="file" name="file" accept="image/png,image/jpeg,image/webp,image/gif" required></label>
+      <label>{{ _('Hedef alt portföy') }}<select name="sub">{% for s in subs %}<option value="{{ s.code }}">{{ s.code }} {{ s.name }}</option>{% endfor %}</select></label>
+      <div class="wide"><button>{{ _('Oku ve göster') }}</button></div>
+    </form>
+    <p class="muted xs">{{ _('Görüntü okunmak üzere Claude hesabına gönderilir; radar görüntüyü saklamaz. Okunan satırlar önce tablo olarak gösterilir; onaylamadan hiçbir şey kaydedilmez.') }}</p>
     <p class="muted xs">{{ _('Hepsi tek alt portföye gelir; sonra bir sembolün tüm işlemlerini başka alt portföye taşıyabilirsin:') }}</p>
     <form method="post" action="/portfolio/trades/move" class="filters">
       <input name="symbol" placeholder="{{ _('sembol') }}" size="10" required>
