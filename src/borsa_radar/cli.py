@@ -175,8 +175,9 @@ def cmd_fundamentals(a) -> int:
 
 
 def cmd_odds(a) -> int:
+    from . import context
     from .collectors import kalshi
-    print(kalshi.context_text() or "veri yok")
+    print(context.dumps(kalshi.odds()) if a.json else kalshi.context_text() or "veri yok")
     return 0
 
 
@@ -633,7 +634,9 @@ def build_parser() -> argparse.ArgumentParser:
     fu.add_argument("--json", action="store_true")
     fu.set_defaults(fn=cmd_fundamentals)
 
-    sub.add_parser("odds", help="Kalshi tahmin piyasası olasılıkları").set_defaults(fn=cmd_odds)
+    od = sub.add_parser("odds", help="Kalshi tahmin piyasası olasılıkları (--json: 24 saat ve 7 gün önceki değerlerle)")
+    od.add_argument("--json", action="store_true")
+    od.set_defaults(fn=cmd_odds)
 
     po = sub.add_parser("positioning", help="açığa satış + Reddit ilgisi")
     po.add_argument("symbol")
@@ -749,7 +752,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     # plug-in commands: cli_ext_<name>.py exposing register(sub); loaded if present
     import importlib
-    for m in ("behavior", "precheck", "tax", "earnings", "peers", "notify", "karar", "lab", "fikir", "tara", "youtube", "signals", "report", "protect", "exits", "plan", "macro", "fairvalue", "arastirma", "vol", "cot", "funds", "brief", "themes", "haber", "gunluk", "health", "leap", "screenshot"):
+    for m in ("behavior", "precheck", "tax", "earnings", "peers", "notify", "karar", "lab", "fikir", "tara", "youtube", "signals", "report", "protect", "exits", "plan", "skor", "macro", "fairvalue", "arastirma", "vol", "cot", "funds", "brief", "themes", "haber", "gunluk", "health", "leap", "screenshot"):
         try:
             importlib.import_module(f".cli_ext_{m}", __package__).register(sub)
         except ModuleNotFoundError as exc:
