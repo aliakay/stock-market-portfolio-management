@@ -7,12 +7,12 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import httpx
 
 from .. import db
-from ..util import iso, sha, utcnow
+from ..util import fmt_local, iso, parse_dt, sha, tr_n, utcnow
 from ..i18n import N_, _tr
 
 log = logging.getLogger(__name__)
@@ -153,6 +153,88 @@ def overview() -> list[dict]:
             out.append({"series": series, "label": label, "kind": kind, "event_ticker": e["event_ticker"],
                         "title": e["event_title"], "close": e["ct"], "items": enriched, "median": med})
     return out
+
+
+# ── odds with their history (`odds --json`, context, daily brief) ──
+
+SOURCE = N_("Kalshi, alış-satış ortası")
+# how far before the wanted moment a stored reading may lie; older than that is not "24 hours ago" any more
+LOOKBACK = {"24h": (timedelta(hours=24), timedelta(hours=6)), "7d": (timedelta(days=7), timedelta(hours=24))}
+STALE = timedelta(hours=3)
+CONTEXT_OPTIONS = 5
+
+
+def _pct(p: float | None) -> float | None:
+    return None if p is None else round(p * 100, 1)
+
+
+def _before(ticker: str, at: datetime, key: str) -> float | None:
+    back, slack = LOOKBACK[key]
+    r = db.query_one("SELECT prob FROM kalshi_history WHERE market_ticker = ? AND ts <= ? AND ts >= ? ORDER BY ts DESC LIMIT 1",
+                     (ticker, iso(at - back), iso(at - back - slack)))
+    return r["prob"] if r else None
+
+
+def _option_order(r, kind: str):
+    m = re.search(r"-?\d+(?:\.\d+)?", (r["label"] or "").replace(",", ""))
+    return (float(m.group()) if m else 0.0, r["label"] or "") if kind == "ladder" else (-(r["prob"] if r["prob"] is not None else -1), r["label"] or "")
+
+
+def odds() -> dict:
+    """Every followed event: each option's probability now, 24 hours and 7 days before the reading. Null = no reading then."""
+    events, missing, reads, gaps, empty = [], [], [], dict.fromkeys(LOOKBACK, 0), 0
+    for series, (label, _, kind) in SERIES.items():
+        rows = db.query("SELECT * FROM kalshi_markets WHERE series = ?", (series,))
+        if not rows:
+            missing.append(_tr("{0}: açık olay okunmadı", _tr(label)))
+        by: dict[str, list] = {}
+        for r in rows:
+            by.setdefault(r["event_ticker"], []).append(r)
+        for ticker, rs in sorted(by.items(), key=lambda x: min(r["close_time"] or "9" for r in x[1])):
+            options = []
+            for r in sorted(rs, key=lambda r: _option_order(r, kind)):
+                old = {k: _before(r["market_ticker"], parse_dt(r["updated_at"]), k) for k in LOOKBACK}
+                empty += r["prob"] is None
+                for k, v in old.items():
+                    gaps[k] += v is None
+                options.append({"option": r["label"], "prob_pct": _pct(r["prob"])} | {f"prob_{k}_ago_pct": _pct(v) for k, v in old.items()}
+                               | {f"change_{k}_pts": _pct(r["prob"] - v) if v is not None and r["prob"] is not None else None for k, v in old.items()})
+            read = max(r["updated_at"] for r in rs)
+            reads.append(read)
+            events.append({"event": rs[0]["event_title"], "event_ticker": ticker, "series": series, "topic": _tr(label), "kind": kind, "read_at": read,
+                           "closes_at": min((r["close_time"] for r in rs if r["close_time"]), default=None), "implied_median": implied_median(ticker)[1] if kind == "ladder" else None, "options": options})
+    total = sum(len(e["options"]) for e in events)
+    for k, name in (("24h", N_("24 saat")), ("7d", N_("7 gün"))):
+        if gaps[k]:
+            missing.append(_tr("{0} / {1} seçenekte {2} önceki okuma yok", gaps[k], total, _tr(name)))
+    if empty:
+        missing.append(_tr("{0} seçeneğin olasılığı yok", empty))
+    old = [e["topic"] for e in events if utcnow() - parse_dt(e["read_at"]) > STALE]
+    if old:
+        missing.append(_tr("3 saatten eski okuma: {0}", ", ".join(old)))
+    return {"as_of": max(reads, default=None), "source": _tr(SOURCE), "events": events, "missing": missing,
+            "note": _tr("Piyasanın fiyatladığı olasılıktır, tahmin ya da öneri değildir. ladder türünde seçenekler 'bu değerin üstünde' olasılığıdır, toplamı 100 etmez.")}
+
+
+def context_block() -> dict:
+    """The odds in short: the likeliest options of an event, or the steps of a ladder nearest to 50%."""
+    from .. import signals
+    r = odds()
+    if not r["events"]:
+        return signals.empty_block(_tr(SOURCE), "run")
+    short = []
+    for e in r["events"]:
+        known = [o for o in e["options"] if o["prob_pct"] is not None]
+        top = sorted(known, key=lambda o: abs(o["prob_pct"] - 50) if e["kind"] == "ladder" else -o["prob_pct"])[:CONTEXT_OPTIONS]
+        short.append({k: e[k] for k in ("event", "topic", "kind", "read_at", "closes_at", "implied_median")} | {"options": [o for o in known if o in top], "options_total": len(e["options"])})
+    lead = next((e for e in short if e["options"] and e["kind"] == "categorical"), None)
+    if lead:
+        o = lead["options"][0]
+        head = _tr("{0}: en olası sonuç {1}, %{2} (24 saat önce %{3}, 7 gün önce %{4}).", lead["event"], o["option"], tr_n(o["prob_pct"], 1), tr_n(o["prob_24h_ago_pct"], 1), tr_n(o["prob_7d_ago_pct"], 1))
+    else:
+        head = _tr("{0} olayın olasılıkları okundu.", len(short))
+    return signals.block(as_of=fmt_local(r["as_of"], "%Y-%m-%d %H:%M"), source=r["source"], severity=0, headline=head, metrics={"events": short}, next_check=None, missing=r["missing"],
+                         note=r["note"], how_to_read="borsa-radar odds --json")
 
 
 def context_text() -> str:

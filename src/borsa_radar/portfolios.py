@@ -464,6 +464,7 @@ def report(code: str) -> dict:
             "cash": perf.get("cash", 0.0), "deposits": deposits, "pnl": value - deposits, "pct": pct,
             "day": {k: per["day"][k] for k in ("pct", "pnl", "from")} if len(led.days) > 1 else None,
             "drawdown_pct": (perf.get("ath") or {}).get("dd_pct"), "realized": sum(t["realized"] or 0 for t in trades),
+            "closed": [{k: t[k] for k in ("symbol", "open", "close", "realized", "pct")} for t in led.closed],
             "positions": pos, "benchmark": bench, "trades": trades, "other": other, "warnings": led.warnings,
             "chart": {"portfolio": [{"time": r["day"], "value": round((r["idx"] - 1) * 100, 4)} for r in led.total],
                       "bench": [{"time": r["day"], "value": round((r["idx"] - 1) * 100, 4)} for r in rows]}}

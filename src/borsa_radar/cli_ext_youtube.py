@@ -1,5 +1,5 @@
 """CLI: `borsa-radar youtube [run | redo | list | show VIDEO_ID] [--days 3] [--json]` — YouTube takibi (Telegram'a hiçbir şey göndermez).
-`borsa-radar yt ask "soru" | mentions SYM | index` — arşivde arama (yt_archive.py)."""
+`borsa-radar yt ask "soru" | mentions SYM | index` — arşivde arama (yt_archive.py); `yt karne` — konuşmacı karnesi (yt_score.py)."""
 
 from __future__ import annotations
 
@@ -36,8 +36,31 @@ def cmd_youtube(a) -> int:
     return 0
 
 
+def _karne(as_json: bool) -> int:
+    from . import context, yt_score
+    from .util import tr_n
+    r = yt_score.report()
+    if as_json:
+        print(context.dumps(r))
+        return 0
+    for key, title in (("channels", "Çağrılar"), ("own_trades", "Kendi işlemleri")):
+        print(f"{title} (SPY'ye göre, {r['as_of'] or '—'} kapanışı)")
+        for x in r[key]:
+            print(f"  {str(x['rank'] or '—'):>2} {x['channel']:<30} {x['calls']} çağrı")
+            for h, s in x["horizons"].items():
+                hit = "—" if s["hit_pct"] is None else f"%{tr_n(s['hit_pct'], 0)}"
+                avg = "—" if s["avg_excess_pct"] is None else f"%{tr_n(s['avg_excess_pct'], 1, True)}"
+                print(f"       {h:>2} gün: n={s['n']} isabet {hit} ({s['isabet']} isabet, {s['yanlis']} yanlış, {s['yonsuz']} yönsüz, {s['bekliyor']} bekliyor), ort. fazla getiri {avg}" + (" · yetersiz" if s["status"] == "yetersiz" else ""))
+    for m in r["missing"]:
+        print("Eksik: " + m)
+    return 0
+
+
 def cmd_yt(a) -> int:
     import sys
+
+    if a.action == "karne":
+        return _karne(a.json)
 
     from . import context, yt_archive as ya
     if a.action == "index":
@@ -76,8 +99,8 @@ def cmd_yt(a) -> int:
 
 
 def register(sub) -> None:
-    q = sub.add_parser("yt", help="YouTube arşivinde ara: ask \"soru\" / mentions SYM / index")
-    q.add_argument("action", choices=["ask", "mentions", "index"])
+    q = sub.add_parser("yt", help="YouTube arşivinde ara: ask \"soru\" / mentions SYM / index; karne: kanal çağrılarının SPY'ye göre sonucu")
+    q.add_argument("action", choices=["ask", "mentions", "index", "karne"])
     q.add_argument("arg", nargs="?")
     q.add_argument("--channel", help="kanal adı ya da kısaltması")
     q.add_argument("--mode", default="gecmis", choices=["gecmis", "cikarim"], help="gecmis: yalnız alıntı; cikarim: muhtemelen ne düşünür")

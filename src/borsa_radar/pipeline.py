@@ -232,6 +232,16 @@ def decisions_job() -> None:
     decisions.run()
 
 
+def yt_score_job() -> None:
+    from . import yt_score
+    yt_score.refresh_missing()
+
+
+def scoreboard_job() -> None:
+    from . import scoreboard
+    scoreboard.run()
+
+
 def news_digest_job() -> None:
     from . import news_digest
     news_digest.run()
@@ -334,6 +344,8 @@ def build_scheduler() -> BackgroundScheduler:
     s.add_job(_job("cot", cot_job), "cron", day_of_week="mon,tue,sat", hour=8, minute=10, id="cot")
     s.add_job(_job("funds", funds_job), "cron", day_of_week="tue-sat", hour=4, minute=5, id="funds")
     s.add_job(_job("decisions", decisions_job), "cron", day_of_week="tue-sat", hour=1, minute=0, id="decisions")
+    s.add_job(_job("yt_score", yt_score_job), "cron", day_of_week="tue-sat", hour=2, minute=15, id="yt_score")
+    s.add_job(_job("scoreboard", scoreboard_job), "cron", day_of_week="tue-sat", hour=2, minute=25, id="scoreboard")   # after the setup scan and the lab's paper trades
     s.add_job(_job("themes", themes_job), "cron", day_of_week="tue-sat", hour=4, minute=15, id="themes")
     s.add_job(_job("health", health_job), "cron", day_of_week="tue-sat", hour=4, minute=25, id="health")   # after exits and themes
     s.add_job(_job("leaps", leaps_job), "cron", day_of_week="mon-fri", hour=17, minute=0, id="leaps")   # US market open: Yahoo has no quotes at night

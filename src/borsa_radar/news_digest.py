@@ -72,13 +72,13 @@ def compute(weights: dict[str, float] | None = None) -> dict:
 
 # ── was the label right? ──────────────────────────────────
 
-def wilson(hits: int, n: int, z: float = 1.96) -> tuple[float, float] | None:
-    """95% confidence interval of a share, in percent."""
+def wilson(hits: int, n: int, z: float = 1.96, digits: int = 1) -> tuple[float, float] | None:
+    """Confidence interval of a share, in percent (z = 1.96: 95%)."""
     if not n:
         return None
     p, d = hits / n, 1 + z * z / n
     mid, half = (p + z * z / (2 * n)) / d, z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
-    return round((mid - half) * 100, 1), round((mid + half) * 100, 1)
+    return round((mid - half) * 100, digits), round((mid + half) * 100, digits)
 
 
 def stock_days() -> list[tuple[int, float]]:

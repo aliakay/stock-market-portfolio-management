@@ -38,6 +38,9 @@ takip eder; LLM ile analiz edip önemli olanları Telegram'dan bildirir; web ara
 | `news_digest.py` | Son 24 saatin pozisyon haberleri ve haber etiketinin +1 gün isabeti (bağımsız hisse-günleri, güven aralığı, taban oran): `borsa-radar haber-ozet`, `/akis/haber` |
 | `decisions.py` | Karar günlüğü: aldım / sattım / izliyorum + neden; 30 işlem günü sonra ±%2 bandıyla sonuç: `borsa-radar karar-gunluk add\|list\|score`, `/tez/gunluk`. Deftere işlem eklemez |
 | `health.py` | Portföy sağlık skoru 0-100 ve geçmişi: `borsa-radar health`, `/portfolio/saglik` |
+| `scoreboard.py` | Skor tablosu: ana ve sanal portföyler, laboratuvar, setup'lar; n, kazanan %, ortalama (% ya da R), SPY farkı, en büyük düşüş, giriş günündeki rejime göre ayrım. Canlı kazanma oranının Wilson %90 üst sınırı test oranının altındaysa sinyal 2: `borsa-radar skor [--json]`; salı-cumartesi 02:25. Sonuç `cursors` tablosunda durur |
+| `yt_score.py` | Konuşmacı karnesi: olumlu / olumsuz çağrıdan 5 ve 20 işlem günü sonra SPY'ye göre fazla getiri (yayın gününden sonraki ilk tam kapanıştan, ±%2 yönsüz): `borsa-radar yt karne [--json]`; eksik fiyatlar salı-cumartesi 02:15. Sinyal üretmez |
+| `collectors/kalshi.py` (odds) | Tahmin piyasası olasılıkları, 24 saat ve 7 gün önceki değerle: `borsa-radar odds [--json]` |
 | `options.py` (leap) | LEAP filtresi: en az 12 ay vadeli call, delta 0,6-0,8, açık pozisyon, fark, IV yüzdeliği (eğitim amaçlı); hafta içi 17:00'de, piyasa açıkken. Fiyat gelmezse son dolu liste tarihiyle kalır ve nedeni yazılır: `borsa-radar leap [SYM]`, `/setups/leap` |
 | `importers/screenshot.py` | Ekran görüntüsünden işlem: önce kontrol tablosu, onaydan sonra kayıt: `/portfolio/trades`, `borsa-radar screenshot dosya.png` |
 | `daily_brief.py` | Günlük rapor: bütün bloklar tek JSON, güne göre arşiv: `borsa-radar brief --json [--date GÜN]`, `/gunluk-rapor` (HTML indirme); her sabah 07:40 |

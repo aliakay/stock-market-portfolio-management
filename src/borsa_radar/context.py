@@ -241,6 +241,16 @@ def leaps_block() -> dict:
     return options.leaps_block()
 
 
+def scoreboard_block() -> dict:
+    from . import scoreboard
+    return scoreboard.context_block()
+
+
+def odds_block() -> dict:
+    from .collectors import kalshi
+    return kalshi.context_block()
+
+
 def daily_brief_block() -> dict:
     from . import daily_brief
     return daily_brief.context_block()
@@ -260,7 +270,7 @@ def _snapshot() -> dict:
             "deep_reports": _safe(deep_reports_block), "protect": _safe(protect_block), "exits": _safe(exits_block), "plan": _safe(plan_block), "macro": _safe(macro_block),
             "fairvalue": _safe(fairvalue_block), "volatility": _safe(volatility_block), "cot": _safe(cot_block), "funds": _safe(funds_block),
             "health": _safe(health_block), "themes": _safe(themes_block), "ai_chain": _safe(ai_chain_block), "news_digest": _safe(news_digest_block), "news_calibration": _safe(news_calibration_block),
-            "decisions": _safe(decisions_block), "leaps": _safe(leaps_block),
+            "decisions": _safe(decisions_block), "scoreboard": _safe(scoreboard_block), "odds": _safe(odds_block), "leaps": _safe(leaps_block),
             "yt_archive": _safe(yt_archive_block), "daily_brief": _safe(daily_brief_block),
             "youtube_3d": _safe(youtube_block)}
 
