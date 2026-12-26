@@ -11,17 +11,21 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
-from . import config, db, market, prices
-from .util import tr_n, utcnow_iso
-from .i18n import N_, _tr, text_op
+from . import config, db, market, portfolio, prices, signals
+from .util import fmt_local, iso, parse_dt, tr_n, utcnow_iso
+from .i18n import N_, _tr, language, render, text_op
 
 log = logging.getLogger(__name__)
 
 COND_TR = {"below": N_("altına inerse"), "above": N_("üstüne çıkarsa"), "close_below": N_("altında kapanırsa"),
            "close_above": N_("üstünde kapanırsa"), "move": N_("günlük hareketi %{l} aşarsa")}
 LIVE = ("below", "above", "move")
+KIND = "price_alert"
+OPEN_DAYS = 5             # trading days a fired alert stays an open signal
+BACKFILL_DAYS = 10
+BACKFILL_CURSOR = "alert_signals_backfill"
 
 
 def label(a: dict) -> str:
@@ -61,7 +65,10 @@ def add(symbol: str, cond: str, level: float, *, note: str | None = None, repeat
 
 
 def remove(aid: int) -> None:
+    r = db.query_one("SELECT symbol FROM price_alerts WHERE id = ?", (aid,))
     db.execute("DELETE FROM price_alerts WHERE id = ?", (aid,))
+    if r:
+        signals.resolve(KIND, r["symbol"], f"alarm:{aid}")
 
 
 def list_(symbol: str | None = None, include_inactive: bool = False) -> list[dict]:
@@ -80,18 +87,64 @@ def _ny_day() -> str:
     return datetime.now(config.NY_TZ).date().isoformat()
 
 
+def _value(a: dict, value: float) -> str:
+    return f"%{tr_n(value, 1, True)}" if a["cond"] == "move" else f"{tr_n(value, 2)}$"
+
+
+def _signal(a: dict, value: float, when: str, fired_at: str, day: str) -> None:
+    """A fired alert as a signal. `open_from` is the day it was written: a late (backfilled) one stays open just as long."""
+    signals.emit(KIND, a["symbol"], f"alarm:{a['id']}", 3, _tr("Fiyat alarmı çaldı: {0} → {1} ({2})", label(a), _value(a, value), when), value=value,
+                 threshold=a["level"], crossed=f"fired:{day}", as_of=day,
+                 payload={"note": a["note"], "at": fmt_local(fired_at), "fired_at": fired_at, "cond": a["cond"], "repeat": bool(a["repeat"]), "open_from": _ny_day()})
+
+
+def _telegram_sent(a: dict) -> bool:
+    """Did the message of this alert's last firing reach Telegram? It is queued right after fired_at is written."""
+    with language("tr"):
+        want = label(a)
+    rows = db.query("SELECT text FROM notifications WHERE kind = 'price_alert' AND status = 'sent' AND created_at >= ? AND created_at <= ?",
+                    (a["fired_at"], iso(parse_dt(a["fired_at"]) + timedelta(minutes=1))))
+    return any(want in render(r["text"], "tr") for r in rows)
+
+
+def _backfill() -> None:
+    """Once per database: alerts that fired in the last 10 trading days, before signals existed, and never reached Telegram."""
+    if db.get_cursor(BACKFILL_CURSOR):
+        return
+    if db.get_setting("price_alerts") != "0":
+        today = date.fromisoformat(_ny_day())
+        days = prices.trading_days((today - timedelta(days=30)).isoformat())[-BACKFILL_DAYS:]
+        start = days[0] if days else (today - timedelta(days=14)).isoformat()
+        known = {r["key"] for r in db.query("SELECT key FROM signals WHERE kind = ?", (KIND,))}
+        for a in list_(include_inactive=True):
+            if a["fired_at"] and f"alarm:{a['id']}" not in known and (day := portfolio.ny_day(a["fired_at"])) >= start and not _telegram_sent(a):
+                _signal(a, a["fired_value"], _tr("geriye dönük kayıt, {0}", day), a["fired_at"], day)
+    db.set_cursor(BACKFILL_CURSOR, utcnow_iso())
+
+
+def sync_signals() -> None:
+    """Close the signals of alerts that fired 5 trading days ago or no longer exist."""
+    _backfill()
+    ids = {f"alarm:{r['id']}" for r in db.query("SELECT id FROM price_alerts")}
+    for s in signals.list_(kind=KIND):
+        start = s["payload"]["open_from"]
+        if s["key"] not in ids or sum(d > start for d in prices.trading_days(start)) >= OPEN_DAYS:
+            signals.resolve(KIND, s["symbol"], s["key"])
+
+
 def _fire(a: dict, value: float, when: str) -> None:
     if a["repeat"] and a["fired_at"] and a["fired_at"][:10] == _ny_day():
         return
+    now = utcnow_iso()
     db.execute("UPDATE price_alerts SET fired_at = ?, fired_value = ?, fired_count = fired_count + 1, active = ? WHERE id = ?",
-               (utcnow_iso(), value, 1 if a["repeat"] else 0, a["id"]))
+               (now, value, 1 if a["repeat"] else 0, a["id"]))
     if db.get_setting("price_alerts") == "0":
         return
     from . import notifier
-    v = f"%{tr_n(value, 1, True)}" if a["cond"] == "move" else f"{tr_n(value, 2)}$"
     icon = "🔔"
-    notifier.enqueue(_tr("{0} <b>Fiyat alarmı · {1}</b>\n{2} → şu an {3} ({4})", icon, a['symbol'], label(a), v, when)
+    notifier.enqueue(_tr("{0} <b>Fiyat alarmı · {1}</b>\n{2} → şu an {3} ({4})", icon, a['symbol'], label(a), _value(a, value), when)
                      + (_tr("\nNot: {0}", a['note']) if a["note"] else "") + f"\n🔗 {config.PUBLIC_BASE_URL}/h/{a['symbol']}", kind="price_alert")
+    _signal(a, value, when, now, _ny_day())
 
 
 def check_live() -> int:
@@ -124,4 +177,5 @@ def check_close() -> int:
             continue
         if (a["cond"] == "close_below" and px < a["level"]) or (a["cond"] == "close_above" and px > a["level"]):
             _fire(a, px, _tr("{0} kapanışı", d)); n += 1
+    sync_signals()
     return n

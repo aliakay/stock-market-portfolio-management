@@ -12,12 +12,13 @@ import json
 import logging
 from datetime import date, datetime, timedelta
 
-from . import config, db, portfolio, prices, scorecard
+from . import config, db, portfolio, prices, scorecard, signals
 from .util import tr_n, utcnow_iso
 from .i18n import N_, _tr, text_op
 
 log = logging.getLogger(__name__)
 
+KIND = "thesis"
 STATUS_TR = {"idea": N_("Fikir"), "active": N_("Aktif"), "review": N_("Gözden geçir"), "closed": N_("Kapandı")}
 KINDS = [N_("uzun vade"), N_("büyüme"), "momentum", N_("dönüş"), N_("bilanço"), N_("temettü"), N_("spekülatif")]
 RULES = {  # kind: (label template, unit, good_when_triggered)
@@ -303,9 +304,34 @@ def _attach_events(t: dict) -> None:
                    (t["id"], e["published_at"], "event", f"{mark} önem {e['imp']}: {e['title']}", e["id"]))
 
 
+def sync_signals() -> dict[str, int]:
+    """Triggered rules of the open theses as signals. A rule that is ok again (or gone with its thesis) closes its signal;
+    one that could not be evaluated leaves it as it was."""
+    found, unknown = [], set()
+    for t in all_(include_closed=False):
+        if t["status"] == "idea":
+            continue
+        for r in t["rules"]:
+            key = f"rule:{r['id']}"
+            if r["status"] == "unknown":
+                unknown.add((t["symbol"], key))
+            elif r["status"] == "triggered":
+                text = N_("{0} tezinde hedef kuralı gerçekleşti: {1}. Şu an: {2}") if r["good"] else N_("{0} tezinde kural tetiklendi: {1}. Şu an: {2}")
+                try:
+                    limit = float(r["param"])
+                except (TypeError, ValueError):       # a date
+                    limit = None
+                found.append({"symbol": t["symbol"], "key": key, "severity": 2 if r["good"] else 3, "threshold": limit, "crossed": f"{r['kind']}:{r['param']}",
+                              "headline": _tr(text, t["symbol"], r["label"], r["last_value"]), "as_of": _today(),
+                              "payload": {"thesis_id": t["id"], "rule": r["label"], "value": r["last_value"], "good": r["good"], "triggered_at": r["triggered_at"]}})
+    was = {(r["symbol"], r["key"]) for r in db.query("SELECT symbol, key FROM signals WHERE kind = ? AND state != 'resolved'", (KIND,))}
+    return signals.sync(KIND, found, checked=was - unknown)
+
+
 def daily_job() -> None:
     try:
         n = check(alert=True)
+        sync_signals()
         log.info("thesis check: %d triggered", len(n))
     except Exception:  # noqa: BLE001
         log.exception("thesis check failed")

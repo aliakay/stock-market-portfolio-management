@@ -128,6 +128,7 @@ def test_home_with_board(client, monkeypatch):
 
 
 def test_context_text_karar_section(monkeypatch):
+    monkeypatch.setattr("borsa_radar.youtube.text_block", lambda: None)      # it reads the real database
     _fake_karar(monkeypatch, _board())
     k = context.karar_block()
     assert k["headline"] and len(k["stocks"]) == 3 and k["stance_counts"][0]["stance"] == "alarm"

@@ -67,8 +67,8 @@ def cmd_haftalik(a) -> int:
         ok = weekly.send(force=a.force)
         print("gönderildi" if ok else "gönderilmedi (bugün zaten gönderilmiş ya da Telegram kapalı)")
         return 0 if ok else 1
-    text = weekly.build()
-    print(json.dumps({"text": text, "chars": len(text)}, ensure_ascii=False, indent=2) if a.json else text)
+    from .context import dumps
+    print(dumps(weekly.report()) if a.json else weekly.build())
     return 0
 
 
