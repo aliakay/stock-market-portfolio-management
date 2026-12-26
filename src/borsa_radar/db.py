@@ -640,7 +640,7 @@ CREATE TABLE IF NOT EXISTS research_events (
 -- one row per condition that crossed a threshold (signals.py)
 CREATE TABLE IF NOT EXISTS signals (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    kind        TEXT NOT NULL,             -- deep_report | protect | exits | macro | fairvalue | volatility | cot | funds | news_digest | decisions | themes | ai_chain | health
+    kind        TEXT NOT NULL,             -- deep_report | protect | exits | macro | fairvalue | volatility | cot | funds | news_digest | decisions | themes | ai_chain | health | price_alert | thesis | plan
     symbol      TEXT NOT NULL DEFAULT '',  -- '' = portfolio / market wide (NULLs would never collide in UNIQUE)
     key         TEXT NOT NULL,
     severity    INTEGER NOT NULL,          -- 0..4
@@ -811,6 +811,16 @@ CREATE TABLE IF NOT EXISTS health_history (
     score      REAL,
     created_at TEXT NOT NULL,
     body       TEXT NOT NULL              -- JSON
+);
+
+-- the user's own plan per position (plan.py); written only by `borsa-radar plan set`
+CREATE TABLE IF NOT EXISTS position_plans (
+    symbol         TEXT PRIMARY KEY,
+    stop           REAL,
+    target         REAL,
+    max_weight_pct REAL,
+    note           TEXT,
+    updated_at     TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS leap_runs (

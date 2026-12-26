@@ -171,6 +171,11 @@ def exits_block() -> dict:
     return exits.context_block()
 
 
+def plan_block() -> dict:
+    from . import plan
+    return plan.context_block()
+
+
 def macro_block() -> dict:
     from . import macro_dash
     return macro_dash.context_block()
@@ -252,7 +257,7 @@ def _snapshot() -> dict:
             "virtual_portfolios": _safe(virtual_block),
             "risk": _safe(risk_block), "theses": _safe(thesis_block), "behavior": _safe(behavior_block), "price_alerts": _safe(alerts_block),
             "karar": _safe(karar_block), "events_24h": events_block(), "calendar_72h": calendar_block(),
-            "deep_reports": _safe(deep_reports_block), "protect": _safe(protect_block), "exits": _safe(exits_block), "macro": _safe(macro_block),
+            "deep_reports": _safe(deep_reports_block), "protect": _safe(protect_block), "exits": _safe(exits_block), "plan": _safe(plan_block), "macro": _safe(macro_block),
             "fairvalue": _safe(fairvalue_block), "volatility": _safe(volatility_block), "cot": _safe(cot_block), "funds": _safe(funds_block),
             "health": _safe(health_block), "themes": _safe(themes_block), "ai_chain": _safe(ai_chain_block), "news_digest": _safe(news_digest_block), "news_calibration": _safe(news_calibration_block),
             "decisions": _safe(decisions_block), "leaps": _safe(leaps_block),

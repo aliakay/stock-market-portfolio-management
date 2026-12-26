@@ -177,6 +177,11 @@ def exits_job() -> None:
     exits.run()
 
 
+def plan_job() -> None:
+    from . import plan
+    plan.run()
+
+
 def fairvalue_job() -> None:
     from . import fairvalue_board
     fairvalue_board.run()
@@ -316,6 +321,7 @@ def build_scheduler() -> BackgroundScheduler:
     s.add_job(_job("ideas", ideas_weekly), "cron", day_of_week="sat", hour=9, minute=30, id="ideas")
     s.add_job(_job("screener", screener_job), "cron", day_of_week="tue-sat", hour=2, minute=40, id="screener")
     s.add_job(_job("exits", exits_job), "cron", day_of_week="tue-sat", hour=1, minute=20, id="exits")
+    s.add_job(_job("plan", plan_job), "cron", day_of_week="tue-sat", hour=1, minute=30, id="plan")   # after exits: shows its exit price
     # morning: yesterday's closing yields and spreads; afternoon: the 14:30 (Berlin) US releases
     s.add_job(_job("fairvalue", fairvalue_job), "cron", day_of_week="sat", hour=2, minute=40, id="fairvalue")   # after Friday's scorecards
     s.add_job(_job("macro_dash", macro_dash_job), "cron", day_of_week="mon-sat", hour=7, minute=20, id="macro_dash")
