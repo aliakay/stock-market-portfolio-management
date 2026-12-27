@@ -276,7 +276,15 @@ def html_tr(text: str, *args, **kwargs) -> Markup:
 
 # ── deferred markers ──────────────────────────────────────
 
+# Option reasons were once stored with every '.' of the marker turned into ',': '{0:,2f}' (never a valid format) with [0,4891] for 0.4891.
+_DAMAGED = re.compile(r'\{0:,(\d+f)\}([^"]*",\[-?\d+),(\d)')
+
+
 def _render_one(payload: str, lang: str) -> str:
+    fixed, damaged = _DAMAGED.subn(r"{0:.\1}\2.\3", payload)
+    if damaged:
+        with language(lang):
+            return dec(_render_one(fixed, lang))
     try:
         kind, *rest = json.loads(payload)
     except ValueError:

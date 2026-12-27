@@ -13,7 +13,7 @@ import math
 from datetime import datetime, timedelta
 
 from . import config, db, stockdata
-from .i18n import N_, _tr
+from .i18n import N_, _tr, dec
 from .util import fmt_local, parse_dt, tr_n, us_market_open, utcnow, utcnow_iso
 
 log = logging.getLogger(__name__)
@@ -182,7 +182,7 @@ def score(o: dict | None, hv20: float | None) -> tuple[float | None, list[str]]:
     if o["pc_vol"] is not None:
         adj = max(-10, min(10, (1 - o["pc_vol"]) * 15))
         pts += adj
-        why.append(_tr("Put/Call hacim {0:.2f}", o['pc_vol']).replace(".", ","))
+        why.append(dec(_tr("Put/Call hacim {0:.2f}", o['pc_vol'])))
     pts += 8 if o["gex"] > 0 else -8
     why.append(f"Gamma {o['gamma_sign']}")
     if o["put_wall"] and o["call_wall"]:
@@ -200,7 +200,7 @@ def score(o: dict | None, hv20: float | None) -> tuple[float | None, list[str]]:
         prem = o["atm_iv"] / hv20
         if prem > 1.5:
             pts -= 5
-            why.append(_tr("IV/HV {0:.1f} (korku primi)", prem).replace(".", ","))
+            why.append(dec(_tr("IV/HV {0:.1f} (korku primi)", prem)))
     return round(max(0, min(100, pts)), 1), why
 
 
